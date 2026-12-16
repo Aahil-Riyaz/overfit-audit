@@ -256,12 +256,20 @@ an independent implementation.
 
 ## Related tools
 
-Same author, same goal of honest backtests:
+Companion projects for reproducible research and review:
 
 - [vintagelog](https://github.com/javadzareei/vintagelog): point-in-time store for external data, so a
   backtest never sees a value before it was published.
 - [rawseal](https://github.com/javadzareei/rawseal): crash-safe archive for raw event streams such as
   market data.
+- [reprojob](https://github.com/javadzareei/reprojob): runs declarative jobs and records the inputs,
+  outputs, and environment needed to reproduce them.
+- [review-ledger](https://github.com/javadzareei/review-ledger): records independent reviews and
+  summarizes disagreements.
+- [coordledger](https://github.com/javadzareei/coordledger): coordinates work on a shared machine
+  with a Git-backed checklist.
+- [drive2git](https://github.com/javadzareei/drive2git): archives Google AI Studio chats from Drive
+  into a Git branch.
 
 ## Contributing
 
