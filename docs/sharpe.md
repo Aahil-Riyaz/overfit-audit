@@ -71,6 +71,10 @@ kurtosis $`\hat\gamma_4`$:
   \mathrm{DSR} = \mathrm{PSR}(\mathrm{SR}_0).
   ```
 
+  When you pass `trial_sharpes` to `deflated_sharpe_ratio`, the function
+  estimates the variance across those Sharpe ratios with `ddof=1`. If you
+  pass `sr_variance` instead, it uses your estimate directly.
+
 - **Unit conversion**: `annualise(sr, periods_per_year)` multiplies by
   $`\sqrt{\text{periods per year}}`$; `deannualise(sr, periods_per_year)`
   divides by $`\sqrt{\text{periods per year}}`$.
