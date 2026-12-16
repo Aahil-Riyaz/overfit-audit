@@ -9,16 +9,22 @@ This example connects four tools without market data, accounts, or network acces
 
 ## Run locally
 
-Use Python 3.11+ on Linux or macOS, with the four packages installed in the same environment. Provide the path to Vintagelog's published synthetic `examples/quickstart-store` checkout fixture (Synthetic quickstart series, CC0-1.0; no live provider calls). Use an empty output path for each run.
+Use Python 3.11+ on Linux or macOS. The versions below were tested on Linux with Python 3.12. The package install and the fixture checkout need network access once; the example itself runs locally. The fixture is Vintagelog's **Synthetic quickstart series** (CC0-1.0), pinned to its release tag.
 
 From this example's directory:
 
 ```bash
-python generate_input.py /path/to/vintagelog/examples/quickstart-store
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install rawseal==0.2.0 vintagelog==0.1.2 reprojob==0.1.0 overfit-audit==0.3.0
+FIXTURE_DIR="$(mktemp -d)"
+git clone --depth 1 --branch v0.1.2 https://github.com/javadzareei/vintagelog.git "$FIXTURE_DIR/vintagelog"
+
+python generate_input.py "$FIXTURE_DIR/vintagelog/examples/quickstart-store"
 python -m reprojob run cookbook --root "$PWD" --jobs-dir "$PWD/jobs" --out "$PWD/out/first"
 python -m reprojob run cookbook --root "$PWD" --jobs-dir "$PWD/jobs" --out "$PWD/out/second"
 cmp out/first/results/input/audit.json out/second/results/input/audit.json
 cmp out/first/results/input/audit.md out/second/results/input/audit.md
 ```
 
-The first command reports 48 synthetic rows and both observed vintages. Both runs should report exit code 0. Inspect `out/first/manifest.json` for execution provenance and `out/first/results/input/audit.md` for the human-readable audit. The generated CSV and run outputs are not source fixtures.
+The generator checks all 48 synthetic rows and verifies that the observed value is 42 at 08:00 UTC and 45 at 09:00 UTC on November 6, 2026. Use fresh output paths when repeating the example. Both runs should report exit code 0. Inspect `out/first/manifest.json` for execution provenance and `out/first/results/input/audit.md` for the human-readable audit. The generated CSV and run outputs are not source fixtures.
