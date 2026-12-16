@@ -14,6 +14,7 @@ from arch.bootstrap import optimal_block_length as arch_optimal_block_length
 from scipy.signal import lfilter
 
 from overfit_audit import _resample
+from overfit_audit import bootstrap as bootstrap_mod
 from overfit_audit.bootstrap import (
     RealityCheckResult,
     SPAResult,
@@ -175,6 +176,21 @@ def test_stepm_agrees_with_arch_on_stepwise_discoveries() -> None:
         assert result.adjusted_p_values[strongest_trial] == pytest.approx(
             reference.spa.pvalues["consistent"], abs=0.03
         )
+
+
+def test_stepm_critical_values_follow_step_order(monkeypatch: pytest.MonkeyPatch) -> None:
+    returns = pd.DataFrame(
+        [[1.0, 2.0, 3.0], [2.0, 3.0, 4.0], [3.0, 4.0, 5.0]],
+        columns=["first", "second", "third"],
+    )
+    observed = np.array([6.0, 4.0, 1.0])
+    draws = np.tile([5.0, 3.0, 2.0], (4, 1))
+    monkeypatch.setattr(bootstrap_mod, "_studentized", lambda *_args: (observed, draws))
+
+    result = stepm(returns, alpha=0.25, n_boot=4, mean_block=1.0)
+
+    assert result.superior_trials == ["first", "second"]
+    assert result.critical_values == [5.0, 3.0, 2.0]
 
 
 BootstrapTest = Callable[..., RealityCheckResult | SPAResult | StepMResult]

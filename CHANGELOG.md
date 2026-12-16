@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Documentation
+
+- Clarify that `StepMResult.critical_values` follows step order, including a
+  possible final stopping step, and test the mapping. (#52)
+
 ## [0.3.0] - 2026-12-16
 
 ### Changed

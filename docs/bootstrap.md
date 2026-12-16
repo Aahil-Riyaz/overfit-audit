@@ -81,8 +81,10 @@ bootstrap draws throughout. Each trial with $z_k$ above the critical value
 is discovered. The process ends when a step makes no discoveries or all
 trials are discovered.
 
-The result stores the critical values in step order and any discoveries in
-descending statistic order, with column order breaking ties. It reports
+The result stores the critical values in step order: `critical_values[k]` is
+the cutoff used in step `k + 1`. The final value may belong to the stopping
+step, which discovers no new trial. Discoveries are in descending statistic
+order, with column order breaking ties. It reports
 statistics and adjusted p-values in input column order. Each adjusted
 p-value is the largest empirical upper-tail probability encountered up to
 that trial, using the bootstrap maximum over the ordered suffix for each
