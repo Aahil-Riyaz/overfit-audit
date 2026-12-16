@@ -31,7 +31,6 @@ data snooping. Econometrica 73(4), 1237-1282.
 
 from __future__ import annotations
 
-import math
 from collections.abc import Hashable
 from dataclasses import asdict, dataclass
 from typing import Any, TypeAlias
@@ -40,6 +39,7 @@ import numpy as np
 import pandas as pd
 from numpy.typing import ArrayLike
 
+from overfit_audit._json import _json_float
 from overfit_audit._resample import as_rng
 from overfit_audit._validation import as_returns_2d
 from overfit_audit.bootstrap import (
@@ -83,8 +83,8 @@ def _json_label(label: Hashable) -> Any:
         return label
     if isinstance(label, int):
         return label
-    if isinstance(label, float) and math.isfinite(label):
-        return label
+    if isinstance(label, (float, np.floating)):
+        return _json_float(float(label))
     if isinstance(label, str):
         return label
     if isinstance(label, tuple):

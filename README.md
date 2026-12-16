@@ -163,6 +163,8 @@ print(f"observed={result.observed:.3f}R, null_mean={result.null_mean:.3f}R, p={r
 
 Conventions used across all modules:
 
+- Report labels and lookahead values serialize NaN as JSON null and infinities as the strings "inf" and "-inf".
+
 - **Input shape**: `T x N` matrix with rows in chronological order (oldest
   first) and columns as trials.
 - **Units**: Sharpe ratios are **per period**, never annualised silently. Use
