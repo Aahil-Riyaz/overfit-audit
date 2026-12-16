@@ -62,6 +62,23 @@ negative out-of-sample score.
   shorter. A constant trial within any half-sample makes its Sharpe ratio
   undefined and raises a validation error.
 
+## Plot the rank logits
+
+From the repository root, after installing `overfit-audit`, install
+Matplotlib for this example and run:
+
+```bash
+python -m pip install matplotlib
+python examples/plots.py --output pbo-logits.png
+```
+
+The script uses the seeded synthetic returns from the quickstart. It writes
+one PNG without opening a window. The dashed line marks logit zero, where
+the selected trial ranks at the out-of-sample median. The title shows the
+PBO returned by `cscv` and its split count, computed from the individual
+logits rather than the histogram bins. For example, with logits
+`[-1, 0, 1]`, two of the three count toward PBO, including the exact zero.
+
 ## Reference
 
 Bailey, D. H., Borwein, J. M., Lopez de Prado, M. and Zhu, Q. J. (2017).
