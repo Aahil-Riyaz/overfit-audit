@@ -10,8 +10,9 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as np
+from numpy.typing import ArrayLike, NDArray
 
-__all__ = ["as_returns_1d", "as_returns_2d"]
+__all__ = ["as_p_values_1d", "as_returns_1d", "as_returns_2d"]
 
 
 def as_returns_1d(returns: Any, *, name: str = "returns", min_obs: int = 2) -> np.ndarray:
@@ -57,3 +58,22 @@ def as_returns_2d(returns: Any, *, name: str = "returns", min_obs: int = 2) -> n
     if arr.shape[1] < 1:
         raise ValueError(f"{name} needs at least one trial column")
     return arr
+
+
+def as_p_values_1d(p_values: ArrayLike) -> NDArray[np.float64]:
+    """Return a nonempty vector of finite real probabilities as float64."""
+    if np.ma.is_masked(p_values):
+        raise ValueError("p_values must not contain masked values")
+    try:
+        values = np.asarray(p_values)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("p_values must be a one-dimensional array of real numbers") from exc
+    if values.ndim != 1:
+        raise ValueError(f"p_values must be one-dimensional, got shape {values.shape}")
+    if not values.size:
+        raise ValueError("p_values must contain at least one value")
+    if values.dtype.kind not in "fiu":
+        raise ValueError("p_values must contain only real numeric values")
+    if not np.all(np.isfinite(values)) or np.any((values < 0) | (values > 1)):
+        raise ValueError("p_values must be finite and in [0, 1]")
+    return values.astype(np.float64, copy=False)
