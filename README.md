@@ -262,7 +262,8 @@ Parts of this library were written with the help of AI assistants (Anthropic
 Claude, OpenAI Codex and Google Gemini wrote code; Gemini also reviewed the
 formulas) and
 reviewed by the maintainer; every formula is tested against published values or
-an independent implementation.
+an independent implementation. OpenAI ChatGPT assisted with the
+Benjamini-Hochberg implementation, documentation, and tests.
 
 ## Related tools
 

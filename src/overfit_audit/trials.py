@@ -1,4 +1,4 @@
-"""Per-period trial Sharpes and estimates of the effective search size."""
+"""Per-trial Sharpe ratios, effective trial counts, and p-value adjustments."""
 
 from __future__ import annotations
 
@@ -13,9 +13,9 @@ from numpy.typing import ArrayLike, NDArray
 from scipy.cluster.hierarchy import fcluster, linkage
 from scipy.spatial.distance import squareform
 
-from overfit_audit._validation import as_returns_2d
+from overfit_audit._validation import as_p_values_1d, as_returns_2d
 
-__all__ = ["EffectiveTrials", "effective_n", "trial_sharpes"]
+__all__ = ["EffectiveTrials", "benjamini_hochberg", "effective_n", "trial_sharpes"]
 
 
 @dataclass(frozen=True)
@@ -179,3 +179,43 @@ def effective_n(
     hierarchy = linkage(distances, method="complete")
     labels = fcluster(hierarchy, t=sqrt((1.0 - threshold) / 2.0), criterion="distance")
     return EffectiveTrials(float(len(np.unique(labels))), n_trials, method, labels.tolist())
+
+
+def benjamini_hochberg(p_values: ArrayLike) -> NDArray[np.float64]:
+    """Adjust a family of per-trial p-values for false discovery rate control.
+
+    Parameters
+    ----------
+    p_values : array-like of shape (n_trials,)
+        One raw p-value per trial in the full testing family. Values must be
+        finite and in [0, 1], with at least one trial.
+
+    Returns
+    -------
+    numpy.ndarray
+        Adjusted p-values in the original trial order.
+
+    Notes
+    -----
+    For sorted p-values p(1) <= ... <= p(m), the adjustment at rank i is
+    min(1, min(m * p(j) / j for j >= i)). The suffix minimum implements the
+    Benjamini-Hochberg step-up rule and gives ties the same adjusted value.
+    The procedure controls the false discovery rate for independent tests
+    and under certain forms of positive dependence, not arbitrary dependence.
+
+    References
+    ----------
+    Benjamini, Y. and Hochberg, Y. (1995). Controlling the false discovery
+    rate: a practical and powerful approach to multiple testing. JRSS B
+    57(1), 289-300. https://doi.org/10.1111/j.2517-6161.1995.tb02031.x
+    Benjamini, Y. and Yekutieli, D. (2001). The control of the false
+    discovery rate in multiple testing under dependency. Annals of
+    Statistics 29(4), 1165-1188. https://doi.org/10.1214/aos/1013699998
+    """
+    values = as_p_values_1d(p_values)
+    order = np.argsort(values, kind="stable")
+    ranks = np.arange(1, values.size + 1)
+    scaled = values[order] * (values.size / ranks)
+    adjusted = np.empty_like(values)
+    adjusted[order] = np.minimum(1.0, np.minimum.accumulate(scaled[::-1])[::-1])
+    return adjusted
