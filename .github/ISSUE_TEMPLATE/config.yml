@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/javadzareei/overfit-audit/security/advisories/new
+    about: Please report vulnerabilities privately, not in a public issue.
+  - name: Ask a question
+    url: https://github.com/javadzareei/overfit-audit/discussions
+    about: Questions about using overfit-audit are welcome in Discussions.

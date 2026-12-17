@@ -63,3 +63,7 @@ Maintainers release from `main`:
 3. Push a tag `vX.Y.Z` that matches the version. The `Release` workflow
    builds the sdist and wheel, tests the wheel outside the source tree and
    publishes to PyPI through Trusted Publishing.
+
+## Code of Conduct
+
+Everyone who takes part in this project is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
