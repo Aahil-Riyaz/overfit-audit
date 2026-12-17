@@ -782,6 +782,7 @@ def test_trade_null_to_dict_json_round_trip() -> None:
         "share_better",
         "n_sims",
         "n_trades",
+        "min_candidates",
     }
     round_tripped = json.loads(json.dumps(payload, allow_nan=False))
     assert round_tripped == payload
@@ -988,6 +989,19 @@ def test_price_index_must_be_strictly_increasing(kind: str, entry_kind: str) -> 
             random_trade_null(trades, high, low, close, window=window, n_sims=50, seed=0)
         with pytest.raises(ValueError, match=pattern):
             draw_entries(trades, index, window=window, n_sims=50, seed=0)
+
+
+def test_trade_null_reports_smallest_entry_window_at_series_end() -> None:
+    dates = pd.date_range("2022-01-01", "2022-02-06")
+    high, low, close = _prices(dates)
+    trades = pd.DataFrame(
+        {"entry": dates[[5, 31]], "side": 1, "stop": 0.02, "target": 0.04, "max_bars": 5}
+    )
+    result = random_trade_null(trades, high, low, close, n_sims=50, seed=0)
+    assert result.min_candidates == 1
+    assert result.to_dict()["min_candidates"] == 1
+    wider = random_trade_null(trades, high, low, close, window="all", n_sims=50, seed=0)
+    assert wider.min_candidates == len(dates) - 5
 
 
 def test_increasing_index_still_accepted() -> None:

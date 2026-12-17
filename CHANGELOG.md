@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `random_trade_null` reports `min_candidates`, the smallest entry window across trades.
+
 - `cscv(..., purge=k)` excludes k bars on each side of each boundary between sample halves.
 
 ### Changed

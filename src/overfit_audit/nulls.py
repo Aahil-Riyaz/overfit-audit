@@ -851,7 +851,7 @@ def _draw_entries_validated(
     n_sims: int,
     seed: int | np.random.Generator | None,
     order: np.ndarray | None = None,
-) -> np.ndarray:
+) -> tuple[np.ndarray, int]:
     n_bars = len(price_index)
     if order is None:
         order = _canonical_order(entries, max_bars)
@@ -861,7 +861,7 @@ def _draw_entries_validated(
     drawn[:, order] = rng.integers(
         lo[order], hi[order], size=(n_sims, entries.size), dtype=np.int64
     )
-    return drawn
+    return drawn, int((hi - lo).min())
 
 
 def _candidate_bounds(
@@ -964,6 +964,9 @@ class TradeNull:
         Number of simulated random-entry histories.
     n_trades : int
         Number of trades in each history.
+    min_candidates : int or None
+        Smallest number of eligible entry bars for any trade. A value of one
+        means at least one entry cannot move across simulations.
     null_values : numpy.ndarray
         Simulated statistics of shape ``(n_sims,)``. Omitted from
         :meth:`to_dict`.
@@ -982,6 +985,7 @@ class TradeNull:
     n_sims: int
     n_trades: int
     null_values: np.ndarray
+    min_candidates: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-safe summary dictionary without ``null_values``.
@@ -1004,6 +1008,7 @@ class TradeNull:
             "share_better": self.share_better,
             "n_sims": self.n_sims,
             "n_trades": self.n_trades,
+            "min_candidates": self.min_candidates,
         }
 
 
@@ -1153,7 +1158,10 @@ def draw_entries(
 
     entries = _parse_entries(frame["entry"], frame.index, idx)
     max_bars = _parse_max_bars(frame["max_bars"], frame.index)
-    return _draw_entries_validated(entries, max_bars, frame.index, idx, valid_window, n_sims, seed)
+    draws, _ = _draw_entries_validated(
+        entries, max_bars, frame.index, idx, valid_window, n_sims, seed
+    )
+    return draws
 
 
 def random_trade_null(
@@ -1245,7 +1253,7 @@ def random_trade_null(
     _check_trade_room(entries, max_bars, frame.index, n_bars)
 
     order = _trade_order(entries, sides, stops, targets, max_bars)
-    sim_entries = _draw_entries_validated(
+    sim_entries, min_candidates = _draw_entries_validated(
         entries, max_bars, frame.index, price_index, valid_window, n_sims, seed, order
     )
 
@@ -1309,4 +1317,5 @@ def random_trade_null(
         n_sims=n_sims,
         n_trades=n_trades,
         null_values=null_values,
+        min_candidates=min_candidates,
     )
