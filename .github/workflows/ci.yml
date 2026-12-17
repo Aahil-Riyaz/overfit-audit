@@ -11,15 +11,27 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    name: test (${{ matrix.name }})
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.13"]
+        include:
+          # The lowest versions pyproject.toml allows.
+          - name: "3.10, oldest dependencies"
+            python-version: "3.10"
+            pins: "numpy==1.24.* scipy==1.10.* pandas==2.0.* arch==7.0.*"
+          - name: "3.10, latest dependencies"
+            python-version: "3.10"
+            pins: ""
+          - name: "3.13, pandas 3"
+            python-version: "3.13"
+            pins: "pandas>=3"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - run: pip install -e ".[dev]"
+      - run: pip install -e ".[dev]" ${{ matrix.pins }}
+      - run: python -c "import numpy, pandas, scipy; print('numpy', numpy.__version__, 'pandas', pandas.__version__, 'scipy', scipy.__version__)"
       - run: ruff check .
       - run: pytest -q
