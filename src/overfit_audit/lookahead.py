@@ -376,7 +376,8 @@ def _compare(
                 )
             )
 
-    return full_frame.size
+    # pandas 2.0 returns a NumPy integer here, which json.dumps refuses.
+    return int(full_frame.size)
 
 
 def _matches(full: pd.Series, other: pd.Series, rtol: float, atol: float) -> np.ndarray:

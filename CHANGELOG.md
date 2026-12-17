@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `check_truncation`, `check_future_perturbation` and `check_warmup` report `n_compared` as a plain
+  `int` on every pandas version. On pandas 2.0 it was a NumPy integer, so
+  `json.dumps(report.to_dict())` failed.
+
+### Changed
+
+- CI tests the oldest dependency versions `pyproject.toml` allows (Python 3.10 with numpy 1.24,
+  scipy 1.10, pandas 2.0 and arch 7.0) and pandas 3 on Python 3.13.
+- SECURITY.md describes what the Claude Code plugin skills do and run.
+
 ## [0.3.0] - 2026-12-16
 
 ### Changed
