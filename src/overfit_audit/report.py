@@ -360,6 +360,8 @@ class AuditReport:
                 f"{self.pbo.n_blocks} blocks, {self.pbo.n_splits} splits, "
                 f"prob. OOS loss = {self.pbo.prob_oos_loss:.4f}"
             )
+            if self.pbo.rows_dropped:
+                pbo_detail += f", oldest rows dropped = {self.pbo.rows_dropped}"
         else:
             pbo_val = "skipped"
             pbo_detail = self.pbo_note or "skipped"

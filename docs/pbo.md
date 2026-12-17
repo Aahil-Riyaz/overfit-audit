@@ -10,7 +10,11 @@ labels in `trial_names`.
 
 With `T` periods and an even number of blocks `S = n_blocks`, the function
 drops the oldest `T mod S` rows, then divides the remainder into `S` equal
-contiguous blocks. Choose at least four blocks and supply at least one row
+contiguous blocks. When CSCV drops any rows, the Markdown report includes
+the count alongside the PBO estimate. For example, with 250 periods and
+eight blocks, CSCV drops the first two periods and uses the remaining 248.
+
+Choose at least four blocks and supply at least one row
 per block. Each of the `C(S, S/2)` combinations assigns half the blocks to
 the in-sample set and uses the remaining blocks out of sample.
 
