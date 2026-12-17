@@ -39,9 +39,83 @@ import pandas as pd
 __all__ = ["daily_returns", "load_backtest", "load_hyperopt"]
 
 _LAST_RESULT_FILENAME = ".last_result.json"
+
+#: Largest export file, or uncompressed ``.zip`` member, the loaders will read.
+#: A real backtest or hyperopt export is far smaller; the cap only stops a
+#: hostile or corrupt file from exhausting memory.
+MAX_EXPORT_BYTES = 1 << 30
+_READ_CHUNK = 1 << 20
 _RESERVED_HYPEROPT_KEYS = frozenset(
     {"epoch", "loss", "is_best", "is_initial_point", "is_random"}
 )
+
+
+def _too_large(what: str, size: int) -> ValueError:
+    return ValueError(
+        f"{what} is {size} bytes, larger than the {MAX_EXPORT_BYTES}-byte limit "
+        "for Freqtrade exports (overfit_audit.adapters.freqtrade.MAX_EXPORT_BYTES)"
+    )
+
+
+def _read_file_text(path: Path) -> str:
+    size = path.stat().st_size
+    if size > MAX_EXPORT_BYTES:
+        raise _too_large(str(path), size)
+    with path.open("rb") as fh:
+        data = fh.read(MAX_EXPORT_BYTES + 1)
+    if len(data) > MAX_EXPORT_BYTES:
+        raise _too_large(str(path), len(data))
+    return data.decode("utf-8")
+
+
+def _read_zip_member_text(zf: zipfile.ZipFile, name: str, archive: Path) -> str:
+    info = zf.getinfo(name)
+    what = f"{name!r} inside {archive}"
+    if info.file_size > MAX_EXPORT_BYTES:
+        raise _too_large(what, info.file_size)
+    chunks: list[bytes] = []
+    total = 0
+    with zf.open(info) as member:
+        while True:
+            chunk = member.read(_READ_CHUNK)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > MAX_EXPORT_BYTES:
+                raise _too_large(what, total)
+            chunks.append(chunk)
+    return b"".join(chunks).decode("utf-8")
+
+
+def _follow_pointer(pointer: Path, latest: str) -> Path:
+    """Resolve a ``latest_backtest`` entry, which must name a file beside the pointer.
+
+    Freqtrade writes only the export's file name here. Absolute paths and
+    paths that leave the pointer's directory (``..`` or a symlink pointing
+    elsewhere) are refused, so a pointer file cannot make the loader read an
+    arbitrary file; pass such a file to :func:`load_backtest` directly.
+    """
+    rel = latest.strip()
+    if not rel:
+        raise ValueError(f"{pointer} has an empty 'latest_backtest' entry")
+    if Path(rel).is_absolute():
+        raise ValueError(
+            f"{pointer} has an absolute 'latest_backtest' path {rel!r}; it must name "
+            "a file in the same directory (pass that file to load_backtest directly)"
+        )
+    base = pointer.parent.resolve()
+    resolved = (pointer.parent / rel).resolve()
+    try:
+        resolved.relative_to(base)
+    except ValueError:
+        raise ValueError(
+            f"{pointer} has a 'latest_backtest' path {rel!r} outside {base}; it must "
+            "name a file in the same directory (pass that file to load_backtest "
+            "directly)"
+        ) from None
+    if not resolved.is_file():
+        raise FileNotFoundError(f"{pointer} points to missing backtest file: {resolved}")
+    return resolved
 
 
 def _resolve_backtest_path(path: str | os.PathLike[str]) -> Path:
@@ -58,25 +132,14 @@ def _resolve_backtest_path(path: str | os.PathLike[str]) -> Path:
         target = pointer
 
     if target.name == _LAST_RESULT_FILENAME:
-        with target.open("r", encoding="utf-8") as fh:
-            pointer_data = json.load(fh)
+        pointer_data = json.loads(_read_file_text(target))
         if not isinstance(pointer_data, dict) or not isinstance(
             pointer_data.get("latest_backtest"), str
         ):
             raise ValueError(
                 f"{target} must be a JSON object with a string 'latest_backtest' field"
             )
-        rel = pointer_data["latest_backtest"].strip()
-        if not rel:
-            raise ValueError(f"{target} has an empty 'latest_backtest' entry")
-        resolved = Path(rel)
-        if not resolved.is_absolute():
-            resolved = target.parent / resolved
-        if not resolved.is_file():
-            raise FileNotFoundError(
-                f"{target} points to missing backtest file: {resolved}"
-            )
-        return resolved
+        return _follow_pointer(target, pointer_data["latest_backtest"])
 
     if not target.is_file():
         raise FileNotFoundError(f"backtest file does not exist: {target}")
@@ -90,7 +153,7 @@ def _load_backtest_payload(target: Path) -> dict[str, Any]:
             names = zf.namelist()
             preferred = target.with_suffix(".json").name
             if preferred in names:
-                raw = zf.read(preferred).decode("utf-8")
+                raw = _read_zip_member_text(zf, preferred, target)
                 data = json.loads(raw)
             else:
                 candidates = [
@@ -103,7 +166,7 @@ def _load_backtest_payload(target: Path) -> dict[str, Any]:
                 ]
                 matches: list[dict[str, Any]] = []
                 for name in candidates:
-                    parsed = json.loads(zf.read(name).decode("utf-8"))
+                    parsed = json.loads(_read_zip_member_text(zf, name, target))
                     if isinstance(parsed, dict) and isinstance(parsed.get("strategy"), dict):
                         matches.append(parsed)
                 if len(matches) != 1:
@@ -113,24 +176,14 @@ def _load_backtest_payload(target: Path) -> dict[str, Any]:
                     )
                 data = matches[0]
     elif suffix == ".json":
-        with target.open("r", encoding="utf-8") as fh:
-            data = json.load(fh)
+        data = json.loads(_read_file_text(target))
         # Also allow a custom-named pointer JSON with latest_backtest.
         if (
             isinstance(data, dict)
             and "strategy" not in data
             and isinstance(data.get("latest_backtest"), str)
         ):
-            rel = data["latest_backtest"].strip()
-            if not rel:
-                raise ValueError(f"{target} has an empty 'latest_backtest' entry")
-            resolved = Path(rel)
-            if not resolved.is_absolute():
-                resolved = target.parent / resolved
-            if not resolved.is_file():
-                raise FileNotFoundError(
-                    f"{target} points to missing backtest file: {resolved}"
-                )
+            resolved = _follow_pointer(target, data["latest_backtest"])
             if resolved.resolve() == target.resolve():
                 raise ValueError(f"pointer file {target} refers to itself")
             return _load_backtest_payload(resolved)
@@ -377,6 +430,9 @@ def load_hyperopt(path: str | os.PathLike[str]) -> pd.DataFrame:
     target = Path(path)
     if not target.is_file():
         raise FileNotFoundError(f"hyperopt file does not exist: {target}")
+    size = target.stat().st_size
+    if size > MAX_EXPORT_BYTES:
+        raise _too_large(str(target), size)
 
     rows: list[dict[str, Any]] = []
     with target.open("r", encoding="utf-8") as fh:
