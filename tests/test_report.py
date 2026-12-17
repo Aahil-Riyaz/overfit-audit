@@ -252,3 +252,12 @@ def test_small_sample_warning_leaves_p_values_unchanged() -> None:
     assert res.reality_check == rc
     assert res.spa == sp
     assert res.stepm.to_dict() == st.to_dict()
+
+
+def test_nonfinite_json_values_match_lookahead() -> None:
+    from overfit_audit.lookahead import _json_value
+    from overfit_audit.report import _json_label
+
+    for encode in (_json_label, _json_value):
+        values = (float("nan"), float("inf"), float("-inf"), 2.5)
+        assert encode(values) == [None, "inf", "-inf", 2.5]
