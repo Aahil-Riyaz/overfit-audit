@@ -19,8 +19,9 @@ For split number $`j`$ starting at zero, the test start is
 $`t_j = \text{train size} + j\,\mathrm{step}`$. The test window contains
 positions in $`[t_j, t_j + \text{test size})`$. Training begins at zero
 for anchored windows or at $`j\,\mathrm{step}`$ for rolling windows, and
-ends before $`t_j - \mathrm{purge}`$. Purging can leave a window with no
-training rows. Only complete test windows are yielded.
+ends before $`t_j - \mathrm{purge}`$. Use `purge < train_size` so at least one
+training row remains in every fold. The constructor raises `ValueError`
+otherwise, including for anchored windows. Only complete test windows are yielded.
 
 For $`T`$ observations, `get_n_splits(X)` returns
 $`\max(0, 1 + \lfloor(T - \text{train size} - \text{test size}) / \mathrm{step}\rfloor)`$.

@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `WalkForward` now rejects `purge >= train_size` instead of yielding an empty training window.
+
 - CI tests the oldest dependency versions `pyproject.toml` allows (Python 3.10 with numpy 1.24,
   scipy 1.10, pandas 2.0 and arch 7.0) and pandas 3 on Python 3.13.
 - SECURITY.md describes what the Claude Code plugin skills do and run.
