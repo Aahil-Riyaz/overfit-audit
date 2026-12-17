@@ -1,4 +1,4 @@
-# Trial Sharpe ratios and effective trial counts
+# Trial Sharpe ratios, effective trial counts, and p-value adjustment
 
 Supply a matrix with periods in chronological order down the rows and trial
 returns across the columns. A one-dimensional array or Series represents one
@@ -61,6 +61,34 @@ produce noisy correlations and make the estimates sensitive to the sample and,
 for clusters, to the chosen threshold. Record every trial in the total search
 size, including variants whose returns were discarded.
 
+## Adjust a family of trial p-values
+
+Use `benjamini_hochberg(p_values)` when you have already computed one valid
+raw p-value per trial. Pass all p-values in the tested family, not just those
+that passed an initial cutoff. The function takes a nonempty one-dimensional
+vector of finite values in [0, 1]. It returns a NumPy array in the original
+trial order.
+
+For the sorted p-values $`p_{(1)} \leq \cdots \leq p_{(m)}`$, the adjusted
+value at rank $`i`$ is:
+
+```math
+\widetilde p_{(i)} = \min\left(1, \min_{j\geq i} \frac{m}{j} p_{(j)}\right).
+```
+
+```python
+from overfit_audit.trials import benjamini_hochberg
+
+adjusted = benjamini_hochberg([0.50, 0.01, 0.04, 0.0, 0.04, 1.0])
+print(adjusted)  # [0.6  0.03 0.06 0.   0.06 1.  ]
+```
+
+Comparing the adjusted p-values to a chosen threshold controls the false
+discovery rate under independence or particular forms of positive dependence.
+It does not control the family-wise error rate like [StepM](bootstrap.md)
+and is not guaranteed under arbitrary dependence. It does not compute raw
+p-values or change what `audit()` reports.
+
 ## References
 
 - Bailey and Lopez de Prado (2012), *The Sharpe Ratio Efficient Frontier*,
@@ -72,3 +100,8 @@ size, including variants whose returns were discarded.
   of a Time-Varying Field*, Journal of Climate 12(7), 1990–2009.
 - Mantegna (1999), *Hierarchical Structure in Financial Markets*, European
   Physical Journal B 11, 193–197.
+- Benjamini and Hochberg (1995), [*Controlling the False Discovery Rate: A Practical
+  and Powerful Approach to Multiple Testing*](https://doi.org/10.1111/j.2517-6161.1995.tb02031.x),
+  Journal of the Royal Statistical Society, Series B 57(1), 289–300.
+- Benjamini and Yekutieli (2001), [*The Control of the False Discovery Rate in Multiple Testing
+  under Dependency*](https://doi.org/10.1214/aos/1013699998), Annals of Statistics 29(4), 1165–1188.
