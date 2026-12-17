@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `check_future_perturbation` scales each future row by one factor instead of
   each cell by its own, so OHLC order within a row is kept, and numeric
   columns keep their dtype (integers are rounded and clipped to their range).
+- The stationary bootstrap builds its resample indices in place, which cuts
+  their peak memory by about half. Draws for a given seed are unchanged.
 
 ### Fixed
 
