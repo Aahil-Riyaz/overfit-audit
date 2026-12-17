@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `check_warmup` accepts seeded sampling with `n_starts` and compares duplicate starts once.
+
 - `WalkForward` now rejects `purge >= train_size` instead of yielding an empty training window.
 
 - CI tests the oldest dependency versions `pyproject.toml` allows (Python 3.10 with numpy 1.24,

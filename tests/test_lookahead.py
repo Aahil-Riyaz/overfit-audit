@@ -251,3 +251,20 @@ def test_future_perturbation_clips_integers_to_their_range():
         return sample["close"].astype(float)
 
     assert check_future_perturbation(signal, frame, cuts=[5], seed=1).ok
+
+
+def test_warmup_draws_distinct_reproducible_starts(data):
+    def initial(frame):
+        return pd.Series(frame.close.iloc[0], index=frame.index)
+
+    expected = np.sort(np.random.default_rng(14).choice(98, 6, replace=False))
+    sampled = check_warmup(initial, data, last=3, n_starts=6, seed=14)
+    assert sampled == check_warmup(initial, data, expected, last=3)
+    assert sampled.n_compared == 18
+
+
+def test_warmup_limits_starts_and_deduplicates_explicit_positions(data):
+    assert check_warmup(_next_close, data, [1, 2, 1]).n_compared == 2
+    assert check_warmup(_next_close, data, last=100, n_starts=5).n_compared == 100
+    with pytest.raises(ValueError, match="n_starts"):
+        check_warmup(_next_close, data, n_starts=0)
