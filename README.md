@@ -170,6 +170,14 @@ Conventions used across all modules:
 - **Units**: Sharpe ratios are **per period**, never annualised silently. Use
   `sharpe.annualise` / `sharpe.deannualise` to convert.
 - **Kurtosis**: **Pearson** kurtosis (normal = 3), not excess kurtosis.
+- **Sample estimates**: the Sharpe ratio uses the sample standard deviation
+  of returns. DSR uses the sample variance of the supplied trial Sharpe
+  ratios. Both use `ddof=1`.
+- **MinTRL**: `min_track_record_length` returns `math.inf`
+  when the observed Sharpe ratio is at or below the benchmark.
+- **PBO**: the leftmost column wins an in-sample tie.
+  Out-of-sample ties receive the average rank. With an odd number of trials,
+  a winner ranked exactly at the median counts as overfit (`logit = 0`).
 - **Validation**: NaN, infinite values, constant series, and too-short inputs
   raise `ValueError` instead of being silently dropped or filled.
 
