@@ -33,14 +33,21 @@ def test_walk_forward_windows(anchored: bool, step: int | None) -> None:
             assert np.intersect1d(train, test).size == 0
 
 
-def test_walk_forward_uses_positions_and_allows_an_empty_purged_window() -> None:
+def test_walk_forward_uses_positions_and_retains_one_training_row() -> None:
     X = pd.DataFrame({"value": range(6)}, index=pd.date_range("2020-01-01", periods=6))
-    cv = WalkForward(2, 2, anchored=True, purge=2)
+    cv = WalkForward(2, 2, anchored=True, purge=1)
     first, second = cv.split(X, y=np.ones(len(X)), groups=np.zeros(len(X)))
-    np.testing.assert_array_equal(first[0], [])
+    np.testing.assert_array_equal(first[0], [0])
     np.testing.assert_array_equal(first[1], [2, 3])
-    np.testing.assert_array_equal(second[0], [0, 1])
+    np.testing.assert_array_equal(second[0], [0, 1, 2])
     np.testing.assert_array_equal(second[1], [4, 5])
+
+
+@pytest.mark.parametrize("anchored", [False, True])
+@pytest.mark.parametrize("purge", [2, 3])
+def test_walk_forward_rejects_empty_training_windows(anchored: bool, purge: int) -> None:
+    with pytest.raises(ValueError, match="purge must be smaller than train_size"):
+        WalkForward(2, 2, anchored=anchored, purge=purge)
 
 
 def test_walk_forward_validates_size_parameters() -> None:

@@ -49,8 +49,7 @@ class WalkForward:
     -----
     At split `j`, the test window starts at `t = train_size + j * step`.
     Training runs from `0` (anchored) or `j * step` (rolling) up to, but
-    excluding, `t - purge`. Purging the entire training window yields an
-    empty training array.
+    excluding, `t - purge`. The purge must leave at least one training row.
 
     References
     ----------
@@ -73,6 +72,8 @@ class WalkForward:
             raise ValueError(f"anchored must be a bool, got {anchored!r}")
         self.anchored = bool(anchored)
         self.purge = _row_count(purge, "purge")
+        if self.purge >= self.train_size:
+            raise ValueError("purge must be smaller than train_size")
 
     def split(
         self,
@@ -102,7 +103,7 @@ class WalkForward:
         """
         for test_start in range(self.train_size, len(X) - self.test_size + 1, self.step):
             train_start = 0 if self.anchored else test_start - self.train_size
-            train_stop = max(train_start, test_start - self.purge)
+            train_stop = test_start - self.purge
             yield (
                 np.arange(train_start, train_stop, dtype=np.intp),
                 np.arange(test_start, test_start + self.test_size, dtype=np.intp),
