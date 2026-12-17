@@ -16,6 +16,9 @@ standard deviation $`s`$ (`ddof=1`), skewness $`\hat\gamma_3`$, and Pearson
 kurtosis $`\hat\gamma_4`$:
 
 - **Per-period Sharpe ratio** (`sharpe_ratio`):
+  Both `sharpe_ratio` and `moments` require at least three observations.
+  A sample standard deviation at or below `1e-12 * abs(mean)` is treated
+  as zero. The same tolerance applies to CSCV Sharpe scores.
 
   ```math
   \widehat{\mathrm{SR}} = \frac{\bar r}{s}.

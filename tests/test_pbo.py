@@ -147,6 +147,8 @@ def test_cscv_rejects_too_few_observations() -> None:
     [
         ([np.nan, 1, 2, 3, 4], "NaN or infinite"),
         ([1, 1, 1, 1], "must vary"),
+        ([0.01, 0.01 + 1e-15, 0.01, 0.01], "must vary"),
+        ([0.01, 0.01 + 1e-15, 1, 2], "constant in a CSCV half-sample"),
         ([0, 1, 1, 1, 1], "must vary"),
         ([2**40, 2**40, 1, 2], "constant in a CSCV half-sample"),
     ],
