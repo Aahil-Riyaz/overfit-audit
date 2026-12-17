@@ -1,5 +1,11 @@
 # Probability of backtest overfitting
 
+Use `cscv(returns, n_blocks=8, purge=2)` to remove two observations on
+each side of every transition between training and test blocks. Adjacent
+blocks in the same half are kept together. Choose a gap that leaves at
+least two rows per half in every split. The default `purge=0` keeps all
+retained rows.
+
 `cscv(returns, n_blocks=16, metric="sharpe")` estimates how often the trial
 selected in sample ranks at or below the median out of sample. The return
 matrix has periods in rows, ordered oldest first, and trials in columns.
