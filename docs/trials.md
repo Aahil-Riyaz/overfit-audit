@@ -37,8 +37,15 @@ the computed count.
   = \frac{N^2}{\sum_{i,j} R_{ij}^2}.
   ```
 
-  The result can be fractional. Identical trials yield 1. Uncorrelated
-  columns yield $`N`$ when their sample correlations are exactly zero.
+  The result can be fractional. Identical trials yield 1.
+
+  Sample correlations of independent series are not zero: $`R_{ij}^2`$ is
+  about $`1/(T-1)`$ on average, which pulls the uncorrected count well below
+  $`N`$ when $`N`$ is not much smaller than $`T`$. By default
+  (`bias_correction=True`) each off-diagonal $`R_{ij}^2`$ is replaced by its
+  adjusted R-squared $`((T-1)R_{ij}^2 - 1)/(T-2)`$, and the denominator is
+  floored at $`N`$, so the count never exceeds $`N`$. Pass
+  `bias_correction=False` for the plain participation ratio above.
 
 - With `method="clusters"`, group trials by complete linkage using
   $`d_{ij} = \sqrt{(1-R_{ij})/2}`$. Cut the hierarchy at
@@ -47,12 +54,15 @@ the computed count.
   effective count is the number of clusters. The one-based labels correspond to
   input column order and have no ranking meaning.
 
-The participation ratio of a sample correlation matrix is biased low unless
-the number of trials $`N`$ is much smaller than the number of periods $`T`$. For
-independent trials it is about $`0.5N`$ at $`T = N = 250`$ and $`0.2N`$ at
-$`T = 250`$, $`N = 1000`$. A smaller trial count makes the deflated Sharpe ratio
-(DSR) more optimistic. Use the raw trial count by default for deflation and
-treat `effective_n` as a secondary diagnostic.
+Without the correction, the participation ratio of a sample correlation
+matrix is biased low unless the number of trials $`N`$ is much smaller than the
+number of periods $`T`$. For independent trials it is about $`0.5N`$ at
+$`T = N = 250`$ and $`0.2N`$ at $`T = 250`$, $`N = 1000`$; with the correction
+both are within a few percent of $`N`$. The correction removes the average
+bias, not the noise, and short histories still give noisy counts. A smaller
+trial count makes the deflated Sharpe ratio (DSR) more optimistic, so use the
+raw trial count by default for deflation and treat `effective_n` as a
+secondary diagnostic.
 
 The eigen method counts strong negative correlation as dependence because
 correlations are squared. The cluster method uses signed correlations, so

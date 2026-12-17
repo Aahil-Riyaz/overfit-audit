@@ -7,7 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `WalkForward.split` and `CombinatorialPurgedKFold.split` take a `label_end`
+  argument, the last row each label uses, and remove training rows whose label
+  span overlaps a test label span. This works next to the fixed-row `purge`.
+- `effective_n(..., bias_correction=True)` corrects the eigenvalue count for
+  the upward bias of sample correlations. Pass `bias_correction=False` for the
+  earlier uncorrected count.
+
 ### Changed
+
+- `effective_n` with `method="eigen"` now corrects squared sample correlations
+  for their small-sample bias, so independent trials count as close to their
+  number even with short histories (before, 250 trials over 250 rows counted as
+  about half). The secondary DSR in `audit()` uses this count, so it can change.
+- `reality_check`, `spa` and `stepm` match a pandas benchmark to pandas returns
+  by index label rather than by position, and refuse indexes with different
+  labels.
 
 - CI tests the oldest dependency versions `pyproject.toml` allows (Python 3.10 with numpy 1.24,
   scipy 1.10, pandas 2.0 and arch 7.0) and pandas 3 on Python 3.13.

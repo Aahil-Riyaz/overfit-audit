@@ -17,7 +17,9 @@ and returns a frozen `AuditReport`.
   Defaults to the column with the highest per-period Sharpe ratio (ties broken
   by lowest column index).
 - `benchmark`: scalar or length-`T` benchmark return series passed to White's
-  Reality Check, Hansen's SPA test, and Romano-Wolf StepM.
+  Reality Check, Hansen's SPA test, and Romano-Wolf StepM. PSR, DSR and PBO
+  use `returns` as given; pass returns in excess of the benchmark to measure
+  those against it too.
 - `n_trials`: total number of trials evaluated during the search, including
   variants discarded without saving their returns. Defaults to the number of
   supplied columns `N` and must satisfy `n_trials >= N`.
@@ -76,9 +78,10 @@ print(result.to_markdown())
 - **Undercounting `n_trials`**: if you ran 300 variants and only kept the top 20
   return series, pass `n_trials=300`. Omitting discarded trials biases DSR
   upward and biases PBO, Reality Check, SPA, and StepM toward false positives.
-- **Effective-N downward bias**: the sample eigenvalue participation ratio is
-  biased low unless `N << T`. Treat the effective-N DSR as a secondary
-  diagnostic, never as the main pass/fail gate.
+- **Effective-N noise**: the eigenvalue count is corrected for the average
+  bias of sample correlations, but with short histories it is still noisy.
+  Treat the effective-N DSR as a secondary diagnostic, never as the main
+  pass/fail gate.
 - **Short samples**: Reality Check, SPA and StepM are asymptotic and reject
   a true null far more often than 5% when `T` is small (about 10% for Reality
   Check and 20% for consistent SPA at `T = 10`; see `docs/bootstrap.md`). When

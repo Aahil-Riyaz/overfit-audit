@@ -206,7 +206,9 @@ def reality_check(
         A time-ordered matrix of returns or a single trial series.
     benchmark : float or array-like, default 0.0
         Benchmark return per period, given as a scalar or a series of the
-        same length as returns. Series are matched by position.
+        same length as returns. When both returns and benchmark carry a
+        pandas index, the benchmark is aligned to the returns index and must
+        have the same labels. Otherwise values are matched by position.
     n_boot : int, default 2000
         Number of stationary-bootstrap samples.
     mean_block : float, optional
@@ -266,7 +268,9 @@ def spa(
         A time-ordered matrix of returns or a single trial series.
     benchmark : float or array-like, default 0.0
         Benchmark return per period, given as a scalar or a series of the
-        same length as returns. Series are matched by position.
+        same length as returns. When both returns and benchmark carry a
+        pandas index, the benchmark is aligned to the returns index and must
+        have the same labels. Otherwise values are matched by position.
     n_boot : int, default 2000
         Number of stationary-bootstrap samples.
     mean_block : float, optional
@@ -329,7 +333,9 @@ def stepm(
         A time-ordered matrix of returns or a single trial series.
     benchmark : float or array-like, default 0.0
         Benchmark return per period, given as a scalar or a series of the
-        same length as returns. Series are matched by position.
+        same length as returns. When both returns and benchmark carry a
+        pandas index, the benchmark is aligned to the returns index and must
+        have the same labels. Otherwise values are matched by position.
     alpha : float, default 0.05
         Target familywise error rate, strictly between zero and one.
     n_boot : int, default 2000
@@ -405,6 +411,24 @@ def stepm(
     )
 
 
+def _align_benchmark(returns: _Returns, benchmark: _Benchmark) -> _Benchmark:
+    """Reorder a pandas benchmark to the returns index, refusing unmatched labels."""
+    if not isinstance(benchmark, pd.Series) or not isinstance(returns, (pd.DataFrame, pd.Series)):
+        return benchmark
+    if benchmark.index.equals(returns.index):
+        return benchmark
+    if benchmark.index.has_duplicates or returns.index.has_duplicates:
+        raise ValueError("benchmark and returns indexes must be unique to align them")
+    missing = returns.index.difference(benchmark.index)
+    extra = benchmark.index.difference(returns.index)
+    if len(missing) or len(extra):
+        raise ValueError(
+            f"benchmark index does not match the returns index: {len(missing)} return "
+            f"period(s) have no benchmark and {len(extra)} benchmark period(s) have no return"
+        )
+    return benchmark.reindex(returns.index)
+
+
 def _prepare(
     returns: _Returns,
     benchmark: _Benchmark,
@@ -424,6 +448,7 @@ def _prepare(
     ):
         raise ValueError("n_boot must be a positive integer")
 
+    benchmark = _align_benchmark(returns, benchmark)
     benchmark_values = np.asarray(benchmark, dtype=np.float64)
     if benchmark_values.ndim == 0:
         if not np.isfinite(benchmark_values):

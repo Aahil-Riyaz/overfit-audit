@@ -186,10 +186,9 @@ Try the [offline Freqtrade example](https://github.com/javadzareei/overfit-audit
   from selection luck at the 95% level. Always include discarded variants in
   `n_trials`.
 - **DSR (effective `N`)**: Shown as a secondary diagnostic using the eigenvalue
-  participation ratio of the trial correlation matrix. Because the sample
-  participation ratio is biased downward unless `N << T`, effective-`N` DSR is
-  optimistic when `N` is not much smaller than `T`; use raw `n_trials` as the
-  primary figure.
+  participation ratio of the trial correlation matrix, corrected for the
+  small-sample bias of sample correlations. The count is still noisy when `N`
+  is not much smaller than `T`; use raw `n_trials` as the primary figure.
 - **PBO (CSCV)**: Fraction of combinatorially symmetric splits in which the
   in-sample winner ranks at or below the out-of-sample median. Values near or
   above 0.50 indicate that in-sample ranking did no better than chance out of

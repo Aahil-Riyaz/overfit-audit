@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Sized
+from collections.abc import Iterator, Sequence, Sized
 from itertools import combinations
 from math import comb
 from operator import index
@@ -28,6 +28,24 @@ def _row_count(value: int, name: str, minimum: int = 0) -> int:
     return count
 
 
+def _label_end(
+    label_end: Sequence[int] | NDArray[np.integer] | None, n_obs: int
+) -> _Indices | None:
+    """Validate the last row position used by each row's label."""
+    if label_end is None:
+        return None
+    values = np.asarray(label_end)
+    if values.ndim != 1 or values.shape[0] != n_obs:
+        raise ValueError(f"label_end must be one-dimensional with one entry per row ({n_obs})")
+    if values.dtype == bool or not np.issubdtype(values.dtype, np.integer):
+        raise ValueError("label_end must hold integer row positions")
+    ends = values.astype(np.intp, copy=False)
+    rows = np.arange(n_obs, dtype=np.intp)
+    if np.any(ends < rows) or np.any(ends >= n_obs):
+        raise ValueError("label_end[i] must be a row position between i and len(X) - 1")
+    return ends
+
+
 class WalkForward:
     """Split a time series into successive train and test windows.
 
@@ -51,6 +69,10 @@ class WalkForward:
     Training runs from `0` (anchored) or `j * step` (rolling) up to, but
     excluding, `t - purge`. Purging the entire training window yields an
     empty training array.
+
+    When `split` is given `label_end`, a training row whose label reaches
+    the test window (`label_end[i] >= t`) is removed as well. This is the
+    label-end purge, applied next to the fixed-row `purge`.
 
     References
     ----------
@@ -79,6 +101,8 @@ class WalkForward:
         X: Sized,
         y: Sized | None = None,
         groups: Sized | None = None,
+        *,
+        label_end: Sequence[int] | NDArray[np.integer] | None = None,
     ) -> Iterator[tuple[_Indices, _Indices]]:
         """Yield complete test windows with purged training windows.
 
@@ -88,6 +112,10 @@ class WalkForward:
             Observations in chronological order.
         y, groups : sized or None, optional
             Accepted for splitter protocol compatibility and ignored.
+        label_end : sequence of int or None, optional
+            For each row `i`, the position of the last row its label uses
+            (inclusive), so `i <= label_end[i] < len(X)`. Training rows
+            whose label reaches the test window are removed.
 
         Yields
         ------
@@ -100,11 +128,15 @@ class WalkForward:
         ----------
         Lopez de Prado (2018), Advances in Financial Machine Learning, ch. 7 and 12.
         """
+        ends = _label_end(label_end, len(X))
         for test_start in range(self.train_size, len(X) - self.test_size + 1, self.step):
             train_start = 0 if self.anchored else test_start - self.train_size
             train_stop = max(train_start, test_start - self.purge)
+            train = np.arange(train_start, train_stop, dtype=np.intp)
+            if ends is not None:
+                train = train[ends[train] < test_start]
             yield (
-                np.arange(train_start, train_stop, dtype=np.intp),
+                train,
                 np.arange(test_start, test_start + self.test_size, dtype=np.intp),
             )
 
@@ -149,6 +181,11 @@ class CombinatorialPurgedKFold:
     For `N = n_groups` and `k = n_test_groups`, there are `C(N, k)`
     splits and `C(N - 1, k - 1)` backtest paths.
 
+    When `split` is given `label_end`, training rows whose label span
+    `[i, label_end[i]]` overlaps a test label span are removed too: rows
+    before a test group whose label reaches it, and rows after it up to
+    the last row any of its labels use.
+
     References
     ----------
     Lopez de Prado, M. (2018). Advances in Financial Machine Learning,
@@ -178,6 +215,8 @@ class CombinatorialPurgedKFold:
         X: Sized,
         y: Sized | None = None,
         groups: Sized | None = None,
+        *,
+        label_end: Sequence[int] | NDArray[np.integer] | None = None,
     ) -> Iterator[tuple[_Indices, _Indices]]:
         """Yield a split for each choice of test groups in lexicographic order.
 
@@ -187,13 +226,18 @@ class CombinatorialPurgedKFold:
             Chronological observations, with at least one row per group.
         y, groups : sized or None, optional
             Accepted for splitter protocol compatibility and ignored.
+        label_end : sequence of int or None, optional
+            For each row `i`, the position of the last row its label uses
+            (inclusive), so `i <= label_end[i] < len(X)`.
 
         Yields
         ------
         train_idx, test_idx : ndarray of int
             Sorted, zero-based row positions. A test group spanning rows
             `[a, b)` excludes `[a - purge, b + embargo)` from training,
-            clipped to the observation range.
+            clipped to the observation range. With `label_end`, it also
+            excludes rows `i < a` with `label_end[i] >= a` and rows from
+            `b` through `max(label_end[a:b])`.
 
         References
         ----------
@@ -201,12 +245,18 @@ class CombinatorialPurgedKFold:
         """
         n_obs = len(X)
         row_groups = self._groups(n_obs)
+        ends = _label_end(label_end, n_obs)
+        rows = np.arange(n_obs, dtype=np.intp)
         for test_groups in combinations(row_groups, self.n_test_groups):
             train_mask = np.ones(n_obs, dtype=bool)
             for group in test_groups:
-                start = max(0, int(group[0]) - self.purge)
-                stop = min(n_obs, int(group[-1]) + 1 + self.embargo)
+                first, last = int(group[0]), int(group[-1])
+                start = max(0, first - self.purge)
+                stop = min(n_obs, last + 1 + self.embargo)
                 train_mask[start:stop] = False
+                if ends is not None:
+                    train_mask[(rows < first) & (ends >= first)] = False
+                    train_mask[last + 1 : int(ends[first : last + 1].max()) + 1] = False
             yield np.flatnonzero(train_mask), np.concatenate(test_groups)
 
     def get_n_splits(self, X: Sized | None = None) -> int:

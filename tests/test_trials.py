@@ -65,7 +65,36 @@ def test_eigen_count_matches_two_trial_closed_form() -> None:
     # The matrix with off-diagonal rho has eigenvalues 1 +/- rho.
     returns = np.array([[1, 5], [-1, -5], [1, 1], [-1, -1]])
     rho = 3 / np.sqrt(13)
-    assert effective_n(returns).n_eff == pytest.approx(2 / (1 + rho**2))
+    assert effective_n(returns, bias_correction=False).n_eff == pytest.approx(2 / (1 + rho**2))
+
+
+def test_eigen_bias_correction_matches_adjusted_r_squared() -> None:
+    # T = 4 and r**2 = 9/13, so the corrected square is (3 * 9/13 - 1) / 2 = 7/13.
+    returns = np.array([[1, 5], [-1, -5], [1, 1], [-1, -1]])
+    assert effective_n(returns).n_eff == pytest.approx(2 / (1 + 7 / 13))
+
+
+@pytest.mark.parametrize(("n_obs", "n_trials"), [(250, 250), (250, 1000), (60, 20)])
+def test_eigen_bias_correction_recovers_independent_trials_in_short_samples(
+    n_obs: int, n_trials: int
+) -> None:
+    returns = np.random.default_rng(n_obs + n_trials).normal(size=(n_obs, n_trials))
+    uncorrected = effective_n(returns, bias_correction=False).n_eff
+    corrected = effective_n(returns).n_eff
+    assert uncorrected < 0.8 * n_trials
+    assert corrected == pytest.approx(n_trials, rel=0.03)
+
+
+def test_eigen_bias_correction_keeps_a_common_factor() -> None:
+    # One common factor with pairwise correlation 0.5: N**2 / (N + N (N - 1) / 4).
+    rng = np.random.default_rng(13)
+    returns = rng.normal(size=(5_000, 1)) + rng.normal(size=(5_000, 30))
+    assert effective_n(returns).n_eff == pytest.approx(900 / (30 + 30 * 29 / 4), rel=0.05)
+
+
+def test_bias_correction_must_be_a_bool() -> None:
+    with pytest.raises(ValueError, match="bias_correction must be a bool"):
+        effective_n(np.random.default_rng(0).normal(size=(10, 3)), bias_correction="yes")  # type: ignore[arg-type]
 
 
 def test_clusters_find_two_correlated_blocks() -> None:
