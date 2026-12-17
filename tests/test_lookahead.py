@@ -206,3 +206,48 @@ def test_invalid_signal_and_positions_raise_actionable_errors(data):
         check_future_perturbation(_next_close, data, cuts=[len(data)])
     with pytest.raises(ValueError, match="starts.*integer positions"):
         check_warmup(_next_close, data, starts=[len(data) - 1], last=2)
+
+
+def test_future_perturbation_keeps_ohlc_order_and_dtypes():
+    rng = np.random.default_rng(4)
+    n = 40
+    close = 100 * np.exp(np.cumsum(rng.normal(0, 0.01, n)))
+    frame = pd.DataFrame(
+        {
+            "open": close * (1 + rng.normal(0, 0.002, n)),
+            "close": close,
+            "volume": rng.integers(1_000, 5_000, n).astype(np.int64),
+            "small": rng.integers(0, 100, n).astype(np.int8),
+            "count": pd.array(rng.integers(0, 50, n), dtype="Int64"),
+            "spread": rng.uniform(0.01, 0.02, n).astype(np.float32),
+        }
+    )
+    frame["high"] = frame[["open", "close"]].max(axis=1) * 1.001
+    frame["low"] = frame[["open", "close"]].min(axis=1) * 0.999
+    seen = []
+
+    def signal(sample: pd.DataFrame) -> pd.Series:
+        bad = (sample["low"] > sample[["open", "close"]].min(axis=1)) | (
+            sample["high"] < sample[["open", "close"]].max(axis=1)
+        )
+        if bad.any():
+            raise AssertionError("OHLC order broken")
+        seen.append(sample.dtypes.copy())
+        return sample["close"].rolling(3).mean()
+
+    report = check_future_perturbation(signal, frame, n_cuts=10, seed=5)
+
+    assert report.ok
+    for dtypes in seen:
+        pd.testing.assert_series_equal(dtypes, frame.dtypes)
+
+
+def test_future_perturbation_clips_integers_to_their_range():
+    frame = pd.DataFrame({"close": np.full(20, 120, dtype=np.int8)})
+
+    def signal(sample: pd.DataFrame) -> pd.Series:
+        assert sample["close"].dtype == np.int8
+        assert sample["close"].between(-128, 127).all()
+        return sample["close"].astype(float)
+
+    assert check_future_perturbation(signal, frame, cuts=[5], seed=1).ok

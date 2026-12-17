@@ -30,6 +30,14 @@ Accepted paths:
   its directory), or
 - a directory containing `.last_result.json`.
 
+A pointer's `latest_backtest` must name a file in the pointer's own directory,
+as Freqtrade writes it. Absolute paths, `..` and symlinks that lead out of that
+directory raise `ValueError`; pass such a file to `load_backtest` directly.
+Export files, and each JSON member inside a `.zip`, are read only up to
+`freqtrade.MAX_EXPORT_BYTES` (1 GiB) unpacked; larger ones raise `ValueError`
+before being read into memory. `load_hyperopt` applies the same limit to the
+`.fthypt` file.
+
 ### `daily_returns(trades, starting_balance, tz="UTC") -> pandas.Series`
 
 Converts a strategy's trade table into a contiguous series of daily realised

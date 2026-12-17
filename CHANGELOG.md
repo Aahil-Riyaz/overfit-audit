@@ -7,17 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
-
-- `check_truncation`, `check_future_perturbation` and `check_warmup` report `n_compared` as a plain
-  `int` on every pandas version. On pandas 2.0 it was a NumPy integer, so
-  `json.dumps(report.to_dict())` failed.
-
 ### Changed
 
 - CI tests the oldest dependency versions `pyproject.toml` allows (Python 3.10 with numpy 1.24,
   scipy 1.10, pandas 2.0 and arch 7.0) and pandas 3 on Python 3.13.
 - SECURITY.md describes what the Claude Code plugin skills do and run.
+- `nulls.garch11` now runs the GARCH recursion on log returns and returns
+  simple returns `exp(x) - 1`, so no return falls below -100% and price paths
+  stay positive with heavy tails or high volatility. Draws for a given seed
+  differ slightly from earlier versions.
+- `check_future_perturbation` scales each future row by one factor instead of
+  each cell by its own, so OHLC order within a row is kept, and numeric
+  columns keep their dtype (integers are rounded and clipped to their range).
+
+### Fixed
+
+- `check_truncation`, `check_future_perturbation` and `check_warmup` report `n_compared` as a plain
+  `int` on every pandas version. On pandas 2.0 it was a NumPy integer, so
+  `json.dumps(report.to_dict())` failed.
+- The Freqtrade adapter refuses a `latest_backtest` pointer that is absolute
+  or leads outside the pointer's directory, and refuses export files and
+  `.zip` members larger than `MAX_EXPORT_BYTES` (1 GiB unpacked) before
+  reading them into memory.
+
+### Documentation
+
+- `simulate_trades` docs say that a gap through the stop still fills at the
+  stop level, and that overlapping trades are all counted, so results can look
+  better than live trading.
 
 ## [0.3.0] - 2026-12-16
 

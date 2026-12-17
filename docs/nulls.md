@@ -27,13 +27,15 @@ the Gaussian innovations.
 ## Student-t GARCH(1,1)
 
 `garch11(n_obs, omega=1e-6, alpha=0.08, beta=0.9, df=5.0, seed=None)` draws
-zero-mean returns with time-varying conditional variance. For independent
+returns with time-varying conditional variance. The GARCH recursion runs on log
+returns $X_t$, and the function returns simple returns $R_t$. For independent
 Student-t draws $U_t$ with `df` degrees of freedom, the formulas are
 
 $$
 Z_t = U_t \sqrt{(\mathrm{df}-2)/\mathrm{df}}, \qquad
-R_t = \sqrt{h_t} Z_t, \qquad
-h_t = \omega + \alpha R_{t-1}^2 + \beta h_{t-1}.
+X_t = \sqrt{h_t} Z_t, \qquad
+h_t = \omega + \alpha X_{t-1}^2 + \beta h_{t-1}, \qquad
+R_t = e^{X_t} - 1.
 $$
 
 The initial variance is $\omega/(1-\alpha-\beta)$. `omega` is the positive
@@ -41,8 +43,10 @@ variance intercept, `alpha` controls the response to the last squared return,
 and `beta` controls the carryover of the last conditional variance. Both
 coefficients are nonnegative and their sum must be below one so the
 unconditional variance is finite. `df` must exceed two so the innovations can
-be scaled to unit variance. The unbounded Student-t model can generate simple
-returns below $-1$, especially with high volatility or heavy tails.
+be scaled to unit variance. Because $R_t = e^{X_t} - 1$, every simple return is
+above $-1$ and a price path built from them stays positive, even with high
+volatility or heavy tails. The log returns have mean zero, so the simple
+returns have a small positive mean of about $h_t/2$ per period.
 
 ## Stationary block bootstrap
 
@@ -148,6 +152,13 @@ $$
 
 Any trade with $i + \text{max\_bars} > T - 1$ raises `ValueError` naming the
 row.
+
+Two simplifications make these results look better than live trading can be.
+There is no open price, so a bar that gaps through the stop still fills at the
+stop level with $R = -1$, while a real stop order after a gap fills at the worse
+open. And each trade is valued on its own, so overlapping trades are all
+counted with no capital or position limit; a strategy that can hold only one
+position at a time takes fewer trades than `trades` lists.
 
 ### Candidate windows and Monte Carlo test (`draw_entries`, `random_trade_null`)
 

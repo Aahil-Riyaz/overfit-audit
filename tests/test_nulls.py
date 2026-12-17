@@ -72,9 +72,18 @@ def test_garch11_matches_scalar_recursion() -> None:
         expected[idx] = np.sqrt(variance) * innovation
         variance = omega + alpha * expected[idx] ** 2 + beta * variance
 
+    expected = np.expm1(expected)
     actual = garch11(n_obs, omega, alpha, beta, df, seed=np.random.default_rng(seed))
     np.testing.assert_allclose(actual, expected, rtol=1e-12)
     np.testing.assert_allclose(garch11(1, omega, alpha, beta, df, seed), expected[:1])
+
+
+def test_garch11_simple_returns_stay_above_minus_one() -> None:
+    # Crypto-like volatility with heavy tails used to give returns below -1.
+    returns = garch11(20_000, omega=5e-4, alpha=0.2, beta=0.75, df=2.5, seed=3)
+    assert np.isfinite(returns).all()
+    assert returns.min() > -1.0
+    assert (np.cumprod(1.0 + returns) > 0).all()
 
 
 def test_garch11_moments_and_volatility_persistence() -> None:
@@ -82,9 +91,10 @@ def test_garch11_moments_and_volatility_persistence() -> None:
     returns = garch11(100_000, omega, alpha, beta, df, seed=50)
     expected_variance = omega / (1 - alpha - beta)
 
-    assert returns.mean() == pytest.approx(0.0, abs=0.0001)
-    assert returns.var() == pytest.approx(expected_variance, rel=0.07)
-    squared = returns**2
+    log_returns = np.log1p(returns)
+    assert log_returns.mean() == pytest.approx(0.0, abs=0.0001)
+    assert log_returns.var() == pytest.approx(expected_variance, rel=0.07)
+    squared = log_returns**2
     assert np.corrcoef(squared[1:], squared[:-1])[0, 1] > 0.12
     assert np.corrcoef(squared[8:], squared[:-8])[0, 1] > 0.05
 

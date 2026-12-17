@@ -113,12 +113,14 @@ def garch11(
     df: float = 5.0,
     seed: int | np.random.Generator | None = None,
 ) -> np.ndarray:
-    """Draw zero-mean returns from a Student-t GARCH(1,1) model.
+    """Draw returns from a Student-t GARCH(1,1) model of log returns.
 
-    Returns are ``r[t] = sqrt(h[t]) * z[t]``, with conditional variance
-    ``h[t] = omega + alpha * r[t-1]**2 + beta * h[t-1]`` and initial variance
+    Log returns are ``x[t] = sqrt(h[t]) * z[t]``, with conditional variance
+    ``h[t] = omega + alpha * x[t-1]**2 + beta * h[t-1]`` and initial variance
     ``omega / (1 - alpha - beta)``. Each ``z[t]`` is a Student-t draw scaled
-    by ``sqrt((df - 2) / df)`` to give unit variance.
+    by ``sqrt((df - 2) / df)`` to give unit variance. The function returns
+    simple returns ``exp(x[t]) - 1``, which are always above ``-1``, so a
+    price path built from them stays positive however heavy the tails.
 
     Parameters
     ----------
@@ -139,7 +141,7 @@ def garch11(
     Returns
     -------
     numpy.ndarray
-        Simple returns of shape ``(n_obs,)``.
+        Simple returns of shape ``(n_obs,)``, each greater than ``-1``.
 
     References
     ----------
@@ -172,7 +174,7 @@ def garch11(
         multiplier[span:] *= multiplier[:-span]
         span *= 2
 
-    return np.sqrt(variance) * innovations
+    return np.expm1(np.sqrt(variance) * innovations)
 
 
 def block_bootstrap(
@@ -1026,6 +1028,11 @@ def simulate_trades(
     bars, the trade exits at ``close[i + max_bars]`` with
     ``R = side * (close[i + max_bars] / e - 1) / stop``. Round-trip fractional
     cost is subtracted as ``R_net = R - cost / stop``.
+
+    There is no open price, so a bar that gaps through the stop still fills
+    at the stop level with ``R = -1``. Real fills after a gap are worse, so
+    results can look better than live trading. Each trade is valued on its
+    own: overlapping trades all count, with no capital or position limit.
 
     Parameters
     ----------
