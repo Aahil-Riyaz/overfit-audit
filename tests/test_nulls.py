@@ -1127,3 +1127,63 @@ def test_draw_entries_is_uniform_over_candidates(window: str | int) -> None:
         assert counts.sum() == n_sims  # every draw is an admissible candidate
         assert counts.min() > 0
         assert chisquare(counts).pvalue > 1e-6
+
+
+def _rebuilt_total_r(trades, high, low, close, drawn):
+    """Total R of each simulated history, rebuilt from ``draw_entries`` output."""
+    out = []
+    for row in drawn:
+        moved = trades.assign(entry=row)
+        out.append(float(np.sum(simulate_trades(moved, high, low, close))))
+    return np.array(out)
+
+
+def test_trade_null_and_draw_entries_share_draws_only_without_entry_ties() -> None:
+    # Pins the documented contract: both functions order draws by (entry, max_bars);
+    # random_trade_null also breaks ties by side, stop and target, draw_entries does not.
+    rng = np.random.default_rng(23)
+    high, low, close = _gbm_ohlc(160, mu=0.0, sigma=0.02, spread=0.01, rng=rng)
+    distinct = pd.DataFrame(
+        {
+            "entry": [40, 10, 90],
+            "side": [1, -1, 1],
+            "stop": [0.02, 0.03, 0.02],
+            "target": [0.04, 0.05, 0.04],
+            "max_bars": [8, 8, 12],
+        }
+    )
+    null = random_trade_null(
+        distinct, high, low, close, window="all", statistic="total_r", n_sims=40, seed=42
+    )
+    drawn = draw_entries(distinct, np.arange(len(close)), window="all", n_sims=40, seed=42)
+    np.testing.assert_allclose(
+        null.null_values, _rebuilt_total_r(distinct, high, low, close, drawn), rtol=0, atol=1e-12
+    )
+
+    # Same entry and max_bars, row order opposite to the side order.
+    tied = pd.DataFrame(
+        {
+            "entry": [30, 30],
+            "side": [1, -1],
+            "stop": [0.02, 0.02],
+            "target": [0.04, 0.04],
+            "max_bars": [8, 8],
+        }
+    )
+    first = random_trade_null(
+        tied, high, low, close, window="all", statistic="total_r", n_sims=40, seed=42
+    )
+    swapped = random_trade_null(
+        tied.iloc[::-1].reset_index(drop=True),
+        high,
+        low,
+        close,
+        window="all",
+        statistic="total_r",
+        n_sims=40,
+        seed=42,
+    )
+    np.testing.assert_array_equal(first.null_values, swapped.null_values)
+    drawn_tied = draw_entries(tied, np.arange(len(close)), window="all", n_sims=40, seed=42)
+    rebuilt = _rebuilt_total_r(tied, high, low, close, drawn_tied)
+    assert not np.allclose(first.null_values, rebuilt, rtol=0, atol=1e-12)
