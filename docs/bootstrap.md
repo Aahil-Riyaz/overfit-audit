@@ -35,6 +35,15 @@ $T-h$ observations and each norm uses $T-h-1$. The standalone
 `optimal_block_length` returns the estimate before applying the minimum of
 one.
 
+With little serial dependence in the daily trial differentials, the automatic
+length can be close to one. This is expected: at one the sampler still keeps
+the trial columns together, but it draws periods independently. Overlapping
+multi-period returns or smoothed series can have dependence across several
+periods; in that case, compare results with a longer block as a sensitivity
+check. For example, `reality_check(returns, benchmark, mean_block=5, seed=7)`
+sets the expected block length to five observations instead of estimating it.
+Five is an example, not a default or a rule for choosing the length.
+
 `n_boot` controls the number of joint resamples. Increase it when the p-value
 or a critical value lies near a decision threshold. Pass a fixed integer
 `seed` for repeatable draws. A supplied NumPy generator advances with use.

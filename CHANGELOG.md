@@ -7,9 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `cscv(..., purge=k)` excludes k bars on each side of each boundary between sample halves.
+
 ### Changed
 
 - `sharpe_ratio` requires three observations. Sharpe and CSCV reject nearly constant returns.
+
+- Bootstrap means draw indices in bounded batches, preserving seeded results and generator state.
 
 - `WalkForward` now rejects `purge >= train_size` instead of yielding an empty training window.
 

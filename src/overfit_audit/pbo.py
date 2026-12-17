@@ -124,11 +124,40 @@ def _sharpe_scorer(blocks: np.ndarray) -> Callable[[np.ndarray], np.ndarray]:
     return score
 
 
-def _custom_scores(metric: _Metric, blocks: np.ndarray, groups: np.ndarray) -> np.ndarray:
+def _purged_sample(blocks: np.ndarray, group: np.ndarray, purge: int) -> np.ndarray:
+    # Trim runs of consecutive blocks only where they touch the other half.
+    width = blocks.shape[1]
+    runs = np.split(group, np.flatnonzero(np.diff(group) > 1) + 1)
+    values = blocks.reshape(-1, blocks.shape[2])
+    pieces = []
+    for run in runs:
+        start = int(run[0]) * width
+        stop = (int(run[-1]) + 1) * width
+        if start:
+            start += purge
+        if stop < len(values):
+            stop -= purge
+        if start < stop:
+            pieces.append(values[start:stop])
+    if sum(map(len, pieces)) < 2:
+        raise ValueError("purge leaves fewer than two rows in a CSCV half-sample")
+    return np.concatenate(pieces)
+
+
+def _sample_sharpe(sample: np.ndarray) -> np.ndarray:
+    return _sharpe_scorer(sample[None, :, :])(np.array([[0]]))[0]
+
+
+def _custom_scores(
+    metric: _Metric, blocks: np.ndarray, groups: np.ndarray, *, purge: int = 0
+) -> np.ndarray:
     n_trials = blocks.shape[2]
     scores = np.empty((len(groups), n_trials))
     for i, group in enumerate(groups):
-        raw = metric(blocks[group].reshape(-1, n_trials))
+        sample = (
+            _purged_sample(blocks, group, purge) if purge else blocks[group].reshape(-1, n_trials)
+        )
+        raw = metric(sample)
         if np.shape(raw) != (n_trials,) or np.iscomplexobj(raw):
             raise ValueError("metric must return a vector of finite real scores, one per trial")
         try:
@@ -166,6 +195,8 @@ def cscv(
     returns: ArrayLike | pd.DataFrame | pd.Series,
     n_blocks: int = 16,
     metric: Literal["sharpe"] | _Metric = "sharpe",
+    *,
+    purge: int = 0,
 ) -> PBOResult:
     """Estimate the probability of backtest overfitting using CSCV.
 
@@ -184,6 +215,9 @@ def cscv(
     n_blocks : int, default=16
         Even number of contiguous blocks, at least four and at most the
         number of periods. The oldest remainder rows are dropped.
+    purge : int, default=0
+        Bars excluded on each side of an IS/OOS boundary. Adjacent blocks
+        in the same half remain contiguous. Each half must retain at least two bars.
     metric : str or callable, default="sharpe"
         "sharpe" uses the per-period mean divided by sample standard deviation
         (ddof=1). A callable receives the half-sample rows in chronological
@@ -210,6 +244,9 @@ def cscv(
     """
     if not isinstance(n_blocks, (int, np.integer)) or n_blocks < 4 or n_blocks % 2:
         raise ValueError("n_blocks must be an even integer of at least 4")
+    if isinstance(purge, bool) or not isinstance(purge, (int, np.integer)) or purge < 0:
+        raise ValueError("purge must be a non-negative integer")
+    purge = int(purge)
     n_blocks = int(n_blocks)
     values = as_returns_2d(returns, min_obs=n_blocks)
     n_obs, n_trials = values.shape
@@ -225,9 +262,13 @@ def cscv(
 
     blocks = retained.reshape(n_blocks, -1, n_trials)
     if callable(metric):
-        score = partial(_custom_scores, metric, blocks)
+        score = partial(_custom_scores, metric, blocks, purge=purge)
     elif isinstance(metric, str) and metric == "sharpe":
-        score = _sharpe_scorer(blocks)
+        score = (
+            partial(_custom_scores, _sample_sharpe, blocks, purge=purge)
+            if purge
+            else _sharpe_scorer(blocks)
+        )
     else:
         raise ValueError("metric must be 'sharpe' or a callable")
 
