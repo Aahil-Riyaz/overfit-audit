@@ -249,10 +249,13 @@ def check_future_perturbation(
 def check_warmup(
     fn: _Signal,
     data: pd.DataFrame,
-    starts: Iterable[int],
+    starts: Iterable[int] | None = None,
     last: int = 1,
     rtol: float = 1e-6,
     atol: float = 1e-12,
+    *,
+    n_starts: int = 20,
+    seed: _Seed = 0,
 ) -> LookaheadReport:
     """Check how much starting history affects the latest signal outputs.
 
@@ -262,9 +265,13 @@ def check_warmup(
         Signal function returning a Series or DataFrame with its input index.
     data : pandas.DataFrame
         Observations ordered from oldest to newest.
-    starts : iterable of int
+    starts : iterable of int, optional
         First row positions for the shortened runs, between 0 and
-        `len(data) - last`.
+        `len(data) - last`. Repeated positions are compared once.
+    n_starts : int, default 20
+        When starts are omitted, sample up to this many positions without replacement.
+    seed : int, numpy.random.Generator or None, default 0
+        Random seed or generator used only when sampling positions.
     last : int, default 1
         Number of final rows to compare per starting position.
     rtol, atol : float
@@ -285,7 +292,14 @@ def check_warmup(
     _validate_inputs(data, rtol, atol)
     if not _integer(last) or not 1 <= last <= len(data):
         raise ValueError("last must be a positive integer no greater than the number of rows")
-    positions = _positions(starts, "starts", 0, len(data) - last)
+    if starts is None:
+        if not _integer(n_starts) or n_starts < 1:
+            raise ValueError("n_starts must be a positive integer")
+        count = len(data) - last + 1
+        picks = as_rng(seed).choice(count, size=min(n_starts, count), replace=False)
+        positions = np.sort(picks).tolist()
+    else:
+        positions = list(dict.fromkeys(_positions(starts, "starts", 0, len(data) - last)))
     full = _run_signal(fn, data).iloc[-last:]
     failures: list[Failure] = []
     n_compared = 0

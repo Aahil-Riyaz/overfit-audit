@@ -13,7 +13,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `cscv(..., purge=k)` excludes k bars on each side of each boundary between sample halves.
 
+- `WalkForward.split` and `CombinatorialPurgedKFold.split` take a `label_end`
+  argument, the last row each label uses, and remove training rows whose label
+  span overlaps a test label span. This works next to the fixed-row `purge`.
+- `effective_n(..., bias_correction=True)` corrects the eigenvalue count for
+  the upward bias of sample correlations. Pass `bias_correction=False` for the
+  earlier uncorrected count.
+
 ### Changed
+
+- `check_warmup` accepts seeded sampling with `n_starts` and compares duplicate starts once.
 
 - `stepm` warns when `n_boot` is below 1,000 without stopping the calculation.
 
@@ -22,6 +31,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bootstrap means draw indices in bounded batches, preserving seeded results and generator state.
 
 - `WalkForward` now rejects `purge >= train_size` instead of yielding an empty training window.
+
+- `effective_n` with `method="eigen"` now corrects squared sample correlations
+  for their small-sample bias, so independent trials count as close to their
+  number even with short histories (before, 250 trials over 250 rows counted as
+  about half). The secondary DSR in `audit()` uses this count, so it can change.
+- `reality_check`, `spa` and `stepm` match a pandas benchmark to pandas returns
+  by index label rather than by position, and refuse indexes with different
+  labels.
 
 - CI tests the oldest dependency versions `pyproject.toml` allows (Python 3.10 with numpy 1.24,
   scipy 1.10, pandas 2.0 and arch 7.0) and pandas 3 on Python 3.13.
@@ -54,6 +71,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `simulate_trades` docs say that a gap through the stop still fills at the
   stop level, and that overlapping trades are all counted, so results can look
   better than live trading.
+
+- Clarify that `StepMResult.critical_values` follows step order, including a
+  possible final stopping step, and test the mapping. (#52)
 
 ## [0.3.0] - 2026-12-16
 

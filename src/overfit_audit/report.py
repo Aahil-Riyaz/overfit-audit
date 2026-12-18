@@ -487,9 +487,9 @@ def audit(
     -----
     All Sharpe ratios are per period and never annualised. The primary DSR uses
     raw ``n_trials``. The secondary DSR uses ``effective_n(method="eigen")``
-    scaled by ``n_trials / N`` when ``n_trials > N``; because the sample
-    eigenvalue participation ratio is biased downward unless ``N << T``, that
-    secondary DSR is optimistic when ``N`` is not much smaller than ``T``.
+    scaled by ``n_trials / N`` when ``n_trials > N``. That count is corrected
+    for the small-sample bias of sample correlations but is still noisy when
+    ``N`` is not much smaller than ``T``, so the secondary DSR is a diagnostic.
 
     Reality Check, SPA and StepM are asymptotic and reject a true null far
     more often than the nominal level in short samples. When
