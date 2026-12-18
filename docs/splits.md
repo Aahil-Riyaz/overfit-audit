@@ -67,6 +67,31 @@ overlap between training labels and the start of the test period. Choose
 later observations. CPCV can train on both sides of a test group. Use
 walk-forward splits to simulate training strictly on the available past.
 
+## Purging by label end
+
+A fixed `purge` assumes every label looks the same number of rows ahead. When
+label horizons vary, as with triple-barrier labels, pass the last row each
+label uses to `split`:
+
+```python
+cv.split(X, label_end=label_end)
+```
+
+`label_end[i]` is the position of the last row that row $`i`$'s label depends
+on, inclusive, so $`i \le \mathrm{label\_end}[i] < T`$. A training row is
+removed when its label span $`[i, \mathrm{label\_end}[i]]`$ overlaps the span
+of any test row. In walk-forward splits that means rows with
+$`\mathrm{label\_end}[i] \ge t_j`$. In combinatorial splits it also removes the
+rows after a test group up to the last row any of its labels use. This purge is
+applied on top of `purge` and `embargo`, not in place of them.
+
+If the label ends are timestamps (`t1` in Lopez de Prado's notation), convert
+them to positions with the observation index:
+
+```python
+label_end = np.searchsorted(X.index, t1, side="right") - 1
+```
+
 ## Reference
 
 Lopez de Prado, M. (2018). *Advances in Financial Machine Learning*.
