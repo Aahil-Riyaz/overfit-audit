@@ -132,7 +132,7 @@ class WalkForward:
         ends = _label_end(label_end, len(X))
         for test_start in range(self.train_size, len(X) - self.test_size + 1, self.step):
             train_start = 0 if self.anchored else test_start - self.train_size
-            train = np.arange(train_start, test_start - self.purge, dtype=np.intp)
+            train: np.ndarray = np.arange(train_start, test_start - self.purge, dtype=np.intp)
             if ends is not None:
                 train = train[ends[train] < test_start]
             yield (

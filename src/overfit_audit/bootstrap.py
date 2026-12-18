@@ -162,7 +162,7 @@ def optimal_block_length(x: ArrayLike | pd.Series) -> float:
     log_size = math.log10(n_obs)
     run_length = max(5, math.ceil(log_size))
     max_lag = min(n_obs - 1, math.ceil(math.sqrt(n_obs)) + run_length)
-    lags = np.arange(1, max_lag + 1)
+    lags: np.ndarray = np.arange(1, max_lag + 1)
 
     cross = correlate(centered, centered)[n_obs - 1 : n_obs + max_lag]
     # The bandwidth rule normalizes each lag product with the two next-lag windows.
