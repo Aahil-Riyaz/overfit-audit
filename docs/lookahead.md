@@ -35,6 +35,10 @@ stream.
 
 ## Warm-up
 
+Omit `starts` to sample up to `n_starts` distinct positions (default 20) with
+a reproducible `seed` (default 0). For example, `check_warmup(fn, data, n_starts=8, seed=42)`.
+Explicit positions take precedence and duplicates are compared only once.
+
 `check_warmup(fn, data, starts, last=1, rtol=1e-6, atol=1e-12)` compares the
 final `last` rows of `fn(data.iloc[s:])` with the same rows of the full run
 for each start position `s` in `starts`. Each start must leave at least `last`
