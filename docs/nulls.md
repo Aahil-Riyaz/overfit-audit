@@ -174,6 +174,10 @@ lie in the same window as the real entry:
 `random_trade_null(trades, high, low, close, window="month", statistic="mean_r", n_sims=1000, cost=0.0, seed=None)`
 evaluates both the real trades (`observed`) and `n_sims` random-entry
 histories (`null_values`) through the same `simulate_trades` bar rules.
+
+Check `min_candidates` on the result or in `to_dict()` before interpreting the
+p-value. It counts eligible entry bars for the most constrained trade. A short
+final month can leave just one possible entry, even with thousands of simulations.
 Supported statistics are `"mean_r"` (mean $R$ per trade), `"total_r"` (sum of
 $R$), and `"sharpe_r"` (mean divided by sample standard deviation with
 `ddof=1`, returning `0.0` when the deviation is zero). The Monte Carlo
