@@ -3,8 +3,10 @@
 `WalkForward` and `CombinatorialPurgedKFold` take observations in chronological
 order. Both expose `split(X, y=None, groups=None)` and yield sorted arrays of
 zero-based row positions. Use `.iloc` with pandas objects. `y` and `groups`
-are accepted for splitter protocol compatibility. The splitters define their
-windows and groups from the number of rows in `X`.
+are accepted and ignored by both `split` and `get_n_splits`, so either
+splitter can be used as `cv=` in scikit-learn's `GridSearchCV` or
+`RandomizedSearchCV`. Their windows and groups depend on row positions, not
+the labels supplied to the search.
 
 ## Walk-forward splits
 

@@ -11,6 +11,16 @@ import pytest
 from overfit_audit.splits import CombinatorialPurgedKFold, WalkForward
 
 
+@pytest.mark.parametrize("cv", [WalkForward(4, 2), CombinatorialPurgedKFold(4, 2)])
+def test_get_n_splits_accepts_targets_and_groups(
+    cv: WalkForward | CombinatorialPurgedKFold,
+) -> None:
+    X = np.arange(12).reshape(-1, 1)
+    y = np.arange(12)
+    groups = np.repeat([0, 1, 2], 4)
+    assert cv.get_n_splits(X, y, groups=groups) == len(list(cv.split(X, y, groups)))
+
+
 @pytest.mark.parametrize("anchored", [False, True])
 @pytest.mark.parametrize("step", [None, 1, 4, 8])
 def test_walk_forward_windows(anchored: bool, step: int | None) -> None:
