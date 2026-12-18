@@ -3,8 +3,10 @@
 `WalkForward` and `CombinatorialPurgedKFold` take observations in chronological
 order. Both expose `split(X, y=None, groups=None)` and yield sorted arrays of
 zero-based row positions. Use `.iloc` with pandas objects. `y` and `groups`
-are accepted for splitter protocol compatibility. The splitters define their
-windows and groups from the number of rows in `X`.
+are accepted and ignored by both `split` and `get_n_splits`, so either
+splitter can be used as `cv=` in scikit-learn's `GridSearchCV` or
+`RandomizedSearchCV`. Their windows and groups depend on row positions, not
+the labels supplied to the search.
 
 ## Walk-forward splits
 
@@ -64,6 +66,31 @@ overlap between training labels and the start of the test period. Choose
 `embargo` according to how long information from the test period can affect
 later observations. CPCV can train on both sides of a test group. Use
 walk-forward splits to simulate training strictly on the available past.
+
+## Purging by label end
+
+A fixed `purge` assumes every label looks the same number of rows ahead. When
+label horizons vary, as with triple-barrier labels, pass the last row each
+label uses to `split`:
+
+```python
+cv.split(X, label_end=label_end)
+```
+
+`label_end[i]` is the position of the last row that row $`i`$'s label depends
+on, inclusive, so $`i \le \mathrm{label\_end}[i] < T`$. A training row is
+removed when its label span $`[i, \mathrm{label\_end}[i]]`$ overlaps the span
+of any test row. In walk-forward splits that means rows with
+$`\mathrm{label\_end}[i] \ge t_j`$. In combinatorial splits it also removes the
+rows after a test group up to the last row any of its labels use. This purge is
+applied on top of `purge` and `embargo`, not in place of them.
+
+If the label ends are timestamps (`t1` in Lopez de Prado's notation), convert
+them to positions with the observation index:
+
+```python
+label_end = np.searchsorted(X.index, t1, side="right") - 1
+```
 
 ## Reference
 

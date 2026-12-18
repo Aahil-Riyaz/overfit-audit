@@ -61,7 +61,7 @@ common validation bugs:
 | `trials` | How many effectively independent trials are in the search? | Per-period trial Sharpes, eigenvalue participation ratio, correlation clustering | [docs/trials.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/trials.md) |
 | `pbo` | How often does the in-sample winner underperform out of sample? | Combinatorially symmetric cross-validation (CSCV), PBO, rank logits, degradation fit | [docs/pbo.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/pbo.md) |
 | `bootstrap` | Does any trial beat a benchmark after accounting for data snooping and serial correlation? | Politis-White optimal block length, White's Reality Check, Hansen's SPA, Romano-Wolf StepM | [docs/bootstrap.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/bootstrap.md) |
-| `splits` | How do I split time series without label leakage? | Rolling/anchored purged `WalkForward`, `CombinatorialPurgedKFold` with embargo and backtest paths | [docs/splits.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/splits.md) |
+| `splits` | How do I split time series without label leakage? | Rolling/anchored purged `WalkForward`, `CombinatorialPurgedKFold` with embargo and backtest paths; both usable as `cv` in scikit-learn grid search | [docs/splits.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/splits.md) |
 | `lookahead` | Does a signal function peek into the future or depend on history length? | Truncation check, future perturbation check, warm-up sensitivity check | [docs/lookahead.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/lookahead.md) |
 | `nulls` | How often does my whole research pipeline claim a discovery on no-skill data, or do my trade entries beat random timing? | GBM, Student-t GARCH(1,1), demeaned stationary block bootstrap, Clopper-Pearson false-positive rate, same-shape random-trade null (`random_trade_null`) | [docs/nulls.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/nulls.md) |
 | `report` | Can I run the core multiple-testing checks together in one call? | `audit()` and `AuditReport` (`to_markdown()`, `to_dict()`) | [docs/report.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/report.md) |
@@ -196,10 +196,9 @@ Try the [offline Freqtrade example](https://github.com/javadzareei/overfit-audit
   from selection luck at the 95% level. Always include discarded variants in
   `n_trials`.
 - **DSR (effective `N`)**: Shown as a secondary diagnostic using the eigenvalue
-  participation ratio of the trial correlation matrix. Because the sample
-  participation ratio is biased downward unless `N << T`, effective-`N` DSR is
-  optimistic when `N` is not much smaller than `T`; use raw `n_trials` as the
-  primary figure.
+  participation ratio of the trial correlation matrix, corrected for the
+  small-sample bias of sample correlations. The count is still noisy when `N`
+  is not much smaller than `T`; use raw `n_trials` as the primary figure.
 - **PBO (CSCV)**: Fraction of combinatorially symmetric splits in which the
   in-sample winner ranks at or below the out-of-sample median. Values near or
   above 0.50 indicate that in-sample ranking did no better than chance out of
@@ -284,17 +283,18 @@ Companion projects for reproducible research and review:
 
 ## Contributing
 
-New here? Three ways to help:
+New here? Ways to help:
 
 - **Try the demo:** [Report what worked or where you got stuck](https://github.com/javadzareei/overfit-audit/issues/10). No pull request needed.
-- **Add an example:** [Plot the PBO diagnostics](https://github.com/javadzareei/overfit-audit/issues/6) using synthetic returns.
-- **Check a convention:** [Work through one tied-rank PBO example](https://github.com/javadzareei/overfit-audit/issues/7).
+- [Good first issues nobody has opened a pull request for yet](https://github.com/javadzareei/overfit-audit/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22%20-linked%3Apr).
+  Each one names the code to change and how to check the result.
+- [Help wanted](https://github.com/javadzareei/overfit-audit/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22help%20wanted%22%20-linked%3Apr): larger tasks. Please comment with your plan before
+  you start.
 
-For other tasks, start with the
-[good first issues](https://github.com/javadzareei/overfit-audit/labels/good%20first%20issue), read
-[CONTRIBUTING.md](https://github.com/javadzareei/overfit-audit/blob/main/CONTRIBUTING.md), and report
-security problems as described in
-[SECURITY.md](https://github.com/javadzareei/overfit-audit/blob/main/SECURITY.md).
+Comment on the issue before you start so two people don't work on the same change. Read
+[CONTRIBUTING.md](https://github.com/javadzareei/overfit-audit/blob/main/CONTRIBUTING.md) for setup
+and checks, and report security problems as described in
+[SECURITY.md](https://github.com/javadzareei/overfit-audit/blob/main/SECURITY.md). Every merged pull request is credited to its author in the GitHub release notes.
 
 ## License
 

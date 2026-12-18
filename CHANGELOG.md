@@ -9,15 +9,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `random_trade_null` reports `min_candidates`, the smallest entry window across trades.
+
 - `cscv(..., purge=k)` excludes k bars on each side of each boundary between sample halves.
+
+- `WalkForward.split` and `CombinatorialPurgedKFold.split` take a `label_end`
+  argument, the last row each label uses, and remove training rows whose label
+  span overlaps a test label span. This works next to the fixed-row `purge`.
+- `effective_n(..., bias_correction=True)` corrects the eigenvalue count for
+  the upward bias of sample correlations. Pass `bias_correction=False` for the
+  earlier uncorrected count.
 
 ### Changed
 
 - `check_warmup` accepts seeded sampling with `n_starts` and compares duplicate starts once.
 
+- `sharpe_ratio` requires three observations. Sharpe and CSCV reject nearly constant returns.
+
 - Bootstrap means draw indices in bounded batches, preserving seeded results and generator state.
 
 - `WalkForward` now rejects `purge >= train_size` instead of yielding an empty training window.
+
+- `effective_n` with `method="eigen"` now corrects squared sample correlations
+  for their small-sample bias, so independent trials count as close to their
+  number even with short histories (before, 250 trials over 250 rows counted as
+  about half). The secondary DSR in `audit()` uses this count, so it can change.
+- `reality_check`, `spa` and `stepm` match a pandas benchmark to pandas returns
+  by index label rather than by position, and refuse indexes with different
+  labels.
 
 - CI tests the oldest dependency versions `pyproject.toml` allows (Python 3.10 with numpy 1.24,
   scipy 1.10, pandas 2.0 and arch 7.0) and pandas 3 on Python 3.13.
@@ -33,6 +52,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   their peak memory by about half. Draws for a given seed are unchanged.
 
 ### Fixed
+
+- Both time-series splitters accept targets and groups in `get_n_splits`, so scikit-learn's
+  `GridSearchCV` and `RandomizedSearchCV` can use them as `cv`.
 
 - `check_truncation`, `check_future_perturbation` and `check_warmup` report `n_compared` as a plain
   `int` on every pandas version. On pandas 2.0 it was a NumPy integer, so

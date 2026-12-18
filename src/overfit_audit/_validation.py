@@ -15,6 +15,10 @@ from numpy.typing import ArrayLike, NDArray
 __all__ = ["as_p_values_1d", "as_returns_1d", "as_returns_2d"]
 
 
+# Relative to the mean so changing return units does not change the decision.
+SHARPE_REL_TOL = 1e-12
+
+
 def as_returns_1d(returns: Any, *, name: str = "returns", min_obs: int = 2) -> np.ndarray:
     """Return ``returns`` as a finite 1-D float64 array with at least ``min_obs`` values.
 

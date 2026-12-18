@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 from numpy.typing import ArrayLike
 
-from overfit_audit._validation import as_returns_2d
+from overfit_audit._validation import SHARPE_REL_TOL, as_returns_2d
 
 __all__ = ["PBOResult", "cscv"]
 
@@ -113,12 +113,12 @@ def _sharpe_scorer(blocks: np.ndarray) -> Callable[[np.ndarray], np.ndarray]:
         block_means -= mean[:, None, :]
         sum_squares = block_squared_deviations[groups].sum(axis=1)
         sum_squares += rows_per_block * np.einsum("ijk,ijk->ik", block_means, block_means)
-        if np.any(sum_squares == 0.0):
+        sample_sd = np.sqrt(sum_squares) / np.sqrt(rows_per_block * groups.shape[1] - 1)
+        if np.any(sample_sd <= SHARPE_REL_TOL * np.abs(base + mean)):
             raise ValueError(
                 "a trial is constant in a CSCV half-sample; reduce n_blocks or "
                 "provide returns with nonzero sample standard deviation in every half"
             )
-        sample_sd = np.sqrt(sum_squares) / np.sqrt(rows_per_block * groups.shape[1] - 1)
         return (base + mean) / sample_sd
 
     return score
@@ -254,7 +254,10 @@ def cscv(
         raise ValueError("CSCV needs at least two trials to compare")
     rows_dropped = n_obs % n_blocks
     retained = values[rows_dropped:]
-    if np.any(np.all(retained == retained[0], axis=0)):
+    # Scale before computing variance to avoid overflow for large returns.
+    scale = np.max(np.abs(retained), axis=0)
+    scaled = retained / np.where(scale == 0, 1.0, scale)
+    if np.any(scaled.std(axis=0, ddof=1) <= SHARPE_REL_TOL * np.abs(scaled.mean(axis=0))):
         raise ValueError("each trial must vary over the retained periods")
 
     blocks = retained.reshape(n_blocks, -1, n_trials)

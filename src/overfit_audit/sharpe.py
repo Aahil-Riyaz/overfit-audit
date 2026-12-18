@@ -30,7 +30,7 @@ from typing import Any, Literal
 import numpy as np
 from scipy import integrate, special
 
-from overfit_audit._validation import as_returns_1d
+from overfit_audit._validation import SHARPE_REL_TOL, as_returns_1d
 
 __all__ = [
     "EULER_GAMMA",
@@ -125,11 +125,12 @@ def sharpe_ratio(returns: Any) -> float:
     ``returns`` should be excess returns (over the risk-free rate or a benchmark)
     when that matters for the question being asked.
     """
-    arr = as_returns_1d(returns)
+    arr = as_returns_1d(returns, min_obs=3)
+    mean = float(np.mean(arr))
     sd = float(np.std(arr, ddof=1))
-    if sd == 0.0:
-        raise ValueError("returns have zero standard deviation; the Sharpe ratio is undefined")
-    return float(np.mean(arr)) / sd
+    if sd <= SHARPE_REL_TOL * abs(mean):
+        raise ValueError("returns have zero standard deviation or are nearly constant")
+    return mean / sd
 
 
 def moments(returns: Any) -> Moments:

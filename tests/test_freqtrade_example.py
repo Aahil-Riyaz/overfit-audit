@@ -14,7 +14,10 @@ def test_demo_aligns_returns_on_known_calendar():
     demo = runpy.run_path(str(SCRIPT))
     returns, n_trials = demo["load_demo"]()
     assert n_trials == 4
-    assert returns.shape == (24, 4)
+    assert returns.shape == (96, 4)
+    assert returns.index[0].date().isoformat() == "2024-01-01"
+    assert returns.index[-1].date().isoformat() == "2024-04-05"
+    assert returns.loc["2024-01-25":].ne(0.0).any().all()
     assert tuple(returns.columns) == ("epoch_1", "epoch_2", "epoch_3", "epoch_4")
     assert not returns.isna().any().any()
     assert returns["epoch_1"].iloc[0] == 0.0
@@ -33,7 +36,8 @@ def test_demo_script_runs_outside_checkout(tmp_path):
         text=True,
         check=True,
     )
-    assert "Synthetic fixture: 4 Hyperopt epochs, 24 UTC days." in result.stdout
-    assert "| Selected trial | epoch_1 |" in result.stdout
+    assert "Synthetic fixture: 4 Hyperopt epochs, 96 UTC days." in result.stdout
+    assert "| Selected trial | epoch_4 | T = 96," in result.stdout
     assert "| DSR (n_trials=4) |" in result.stdout
     assert "| PBO (CSCV) |" in result.stdout
+    assert "fewer than 30" not in result.stdout

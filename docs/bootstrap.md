@@ -9,8 +9,10 @@ its expected differential is at most zero. Higher returns favor the trial.
 
 Pass a matrix with periods in rows and trials in columns, or a single series.
 Pass `benchmark` as a constant return per period or as a series with one value
-per row in the same time order. Benchmark values are matched by position,
-including when both inputs have pandas indexes. Put all trials and the
+per row. When both the returns and the benchmark have pandas indexes, the
+benchmark is reordered to the returns index; labels present in only one of
+them raise `ValueError`. Otherwise values are matched by position, so give
+them in the same time order. Put all trials and the
 benchmark on the same return units and observation frequency. Inputs must be
 finite, and both trial returns and their differentials must vary.
 
@@ -66,6 +68,11 @@ bootstrap maximum and reduce power.
 statistic $\max(0,\max_k z_k)$. The stationary-bootstrap long-run variance
 estimate for $\hat\omega_k^2$ uses circular sample autocovariances
 $\gamma^c_{hk}$ and weights $(1-h/T)(1-1/L)^h$ for lags $h=1,\ldots,T-1$.
+Since $\gamma^c_{hk}=\gamma_{hk}+\gamma_{T-h,k}$, this is the same number as
+Hansen's (2005) estimator written with ordinary (non-circular)
+autocovariances $\gamma_{hk}$ and the Politis-Romano weights
+$(1-h/T)(1-1/L)^h+(h/T)(1-1/L)^{T-h}$; the circular form is computed with one
+FFT.
 The original-sample standard deviations are also used in the bootstrap
 statistics. The three p-values use different trial means under the null.
 
