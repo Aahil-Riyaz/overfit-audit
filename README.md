@@ -284,17 +284,18 @@ Companion projects for reproducible research and review:
 
 ## Contributing
 
-New here? Three ways to help:
+New here? Ways to help:
 
 - **Try the demo:** [Report what worked or where you got stuck](https://github.com/javadzareei/overfit-audit/issues/10). No pull request needed.
-- **Add an example:** [Plot the PBO diagnostics](https://github.com/javadzareei/overfit-audit/issues/6) using synthetic returns.
-- **Check a convention:** [Work through one tied-rank PBO example](https://github.com/javadzareei/overfit-audit/issues/7).
+- [Good first issues nobody has opened a pull request for yet](https://github.com/javadzareei/overfit-audit/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22%20-linked%3Apr).
+  Each one names the code to change and how to check the result.
+- [Help wanted](https://github.com/javadzareei/overfit-audit/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22help%20wanted%22%20-linked%3Apr): larger tasks. Please comment with your plan before
+  you start.
 
-For other tasks, start with the
-[good first issues](https://github.com/javadzareei/overfit-audit/labels/good%20first%20issue), read
-[CONTRIBUTING.md](https://github.com/javadzareei/overfit-audit/blob/main/CONTRIBUTING.md), and report
-security problems as described in
-[SECURITY.md](https://github.com/javadzareei/overfit-audit/blob/main/SECURITY.md).
+Comment on the issue before you start so two people don't work on the same change. Read
+[CONTRIBUTING.md](https://github.com/javadzareei/overfit-audit/blob/main/CONTRIBUTING.md) for setup
+and checks, and report security problems as described in
+[SECURITY.md](https://github.com/javadzareei/overfit-audit/blob/main/SECURITY.md). Every merged pull request is credited to its author in the GitHub release notes.
 
 ## License
 
