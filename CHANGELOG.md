@@ -36,6 +36,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Both time-series splitters accept targets and groups in `get_n_splits`, so scikit-learn's
+  `GridSearchCV` and `RandomizedSearchCV` can use them as `cv`.
+
 - `check_truncation`, `check_future_perturbation` and `check_warmup` report `n_compared` as a plain
   `int` on every pandas version. On pandas 2.0 it was a NumPy integer, so
   `json.dumps(report.to_dict())` failed.

@@ -109,13 +109,20 @@ class WalkForward:
                 np.arange(test_start, test_start + self.test_size, dtype=np.intp),
             )
 
-    def get_n_splits(self, X: Sized | None = None) -> int:
+    def get_n_splits(
+        self,
+        X: Sized | None = None,
+        y: Sized | None = None,
+        groups: Sized | None = None,
+    ) -> int:
         """Count the complete walk-forward splits for `X`.
 
         Parameters
         ----------
         X : sized
             Observations whose row count determines how many test windows fit.
+        y, groups : sized or None, optional
+            Accepted for splitter protocol compatibility and ignored.
 
         Returns
         -------
@@ -210,12 +217,17 @@ class CombinatorialPurgedKFold:
                 train_mask[start:stop] = False
             yield np.flatnonzero(train_mask), np.concatenate(test_groups)
 
-    def get_n_splits(self, X: Sized | None = None) -> int:
+    def get_n_splits(
+        self,
+        X: Sized | None = None,
+        y: Sized | None = None,
+        groups: Sized | None = None,
+    ) -> int:
         """Count the choices of test groups.
 
         Parameters
         ----------
-        X : sized or None, optional
+        X, y, groups : sized or None, optional
             Accepted for splitter protocol compatibility and ignored.
 
         Returns
