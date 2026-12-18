@@ -263,7 +263,7 @@ class CombinatorialPurgedKFold:
                 train_mask[start:stop] = False
                 if ends is not None:
                     train_mask[(rows < first) & (ends >= first)] = False
-                    train_mask[last + 1 : int(ends[first : last + 1].max()) + 1] = False
+                    train_mask[last + 1 : int(np.max(ends[first : last + 1])) + 1] = False
             yield np.flatnonzero(train_mask), np.concatenate(test_groups)
 
     def get_n_splits(
