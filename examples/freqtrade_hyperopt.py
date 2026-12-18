@@ -9,7 +9,7 @@ from overfit_audit.adapters import freqtrade
 
 DATA = Path(__file__).resolve().parent / "data"
 # All four fixture backtests cover these same UTC days, with no missing exports.
-CALENDAR = pd.date_range("2024-01-01", "2024-01-24", freq="D", name="date")
+CALENDAR = pd.date_range("2024-01-01", "2024-04-05", freq="D", name="date")
 STARTING_BALANCE = 1000.0
 
 
