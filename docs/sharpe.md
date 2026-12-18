@@ -16,6 +16,9 @@ standard deviation $`s`$ (`ddof=1`), skewness $`\hat\gamma_3`$, and Pearson
 kurtosis $`\hat\gamma_4`$:
 
 - **Per-period Sharpe ratio** (`sharpe_ratio`):
+  Both `sharpe_ratio` and `moments` require at least three observations.
+  A sample standard deviation at or below `1e-12 * abs(mean)` is treated
+  as zero. The same tolerance applies to CSCV Sharpe scores.
 
   ```math
   \widehat{\mathrm{SR}} = \frac{\bar r}{s}.
@@ -70,6 +73,10 @@ kurtosis $`\hat\gamma_4`$:
   ```math
   \mathrm{DSR} = \mathrm{PSR}(\mathrm{SR}_0).
   ```
+
+  When you pass `trial_sharpes` to `deflated_sharpe_ratio`, the function
+  estimates the variance across those Sharpe ratios with `ddof=1`. If you
+  pass `sr_variance` instead, it uses your estimate directly.
 
 - **Unit conversion**: `annualise(sr, periods_per_year)` multiplies by
   $`\sqrt{\text{periods per year}}`$; `deannualise(sr, periods_per_year)`

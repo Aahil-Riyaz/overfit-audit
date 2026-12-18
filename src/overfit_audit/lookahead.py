@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 from pandas.api.types import is_bool_dtype, is_complex_dtype, is_integer_dtype, is_numeric_dtype
 
+from overfit_audit._json import _json_float
 from overfit_audit._resample import as_rng
 
 __all__ = [
@@ -440,10 +441,7 @@ def _json_value(value: object) -> object:
     if isinstance(value, (np.bool_, np.integer)):
         return value.item()
     if isinstance(value, (float, np.floating)):
-        if np.isnan(value):
-            return None
-        result = float(value)
-        return result if np.isfinite(result) else str(result)
+        return _json_float(float(value))
     if isinstance(value, (date, pd.Timedelta)):
         return value.isoformat()
     if isinstance(value, (list, tuple)):

@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `random_trade_null` reports `min_candidates`, the smallest entry window across trades.
+
+- `cscv(..., purge=k)` excludes k bars on each side of each boundary between sample halves.
+
 - `WalkForward.split` and `CombinatorialPurgedKFold.split` take a `label_end`
   argument, the last row each label uses, and remove training rows whose label
   span overlaps a test label span. This works next to the fixed-row `purge`.
@@ -17,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   earlier uncorrected count.
 
 ### Changed
+
+- `sharpe_ratio` requires three observations. Sharpe and CSCV reject nearly constant returns.
+
+- Bootstrap means draw indices in bounded batches, preserving seeded results and generator state.
+
+- `WalkForward` now rejects `purge >= train_size` instead of yielding an empty training window.
 
 - `effective_n` with `method="eigen"` now corrects squared sample correlations
   for their small-sample bias, so independent trials count as close to their
@@ -40,6 +50,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   their peak memory by about half. Draws for a given seed are unchanged.
 
 ### Fixed
+
+- Both time-series splitters accept targets and groups in `get_n_splits`, so scikit-learn's
+  `GridSearchCV` and `RandomizedSearchCV` can use them as `cv`.
 
 - `check_truncation`, `check_future_perturbation` and `check_warmup` report `n_compared` as a plain
   `int` on every pandas version. On pandas 2.0 it was a NumPy integer, so

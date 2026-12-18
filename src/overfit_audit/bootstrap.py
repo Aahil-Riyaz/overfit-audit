@@ -12,7 +12,7 @@ import pandas as pd
 from numpy.typing import ArrayLike
 from scipy.signal import correlate
 
-from overfit_audit._resample import as_rng, stationary_bootstrap_indices
+from overfit_audit._resample import _index_batches, as_rng, stationary_bootstrap_indices
 from overfit_audit._validation import as_returns_1d, as_returns_2d
 
 __all__ = [
@@ -494,12 +494,12 @@ def _bootstrap_means(
     centered: np.ndarray, n_boot: int, mean_block: float, seed: _Seed
 ) -> np.ndarray:
     n_obs, n_trials = centered.shape
-    indices = stationary_bootstrap_indices(n_obs, n_boot, mean_block, seed=as_rng(seed))
     means = np.empty((n_boot, n_trials))
     batch_size = max(1, 1_000_000 // centered.size)
-    for start in range(0, n_boot, batch_size):
-        stop = min(start + batch_size, n_boot)
-        means[start:stop] = centered[indices[start:stop]].mean(axis=1)
+    batches = _index_batches(n_obs, n_boot, mean_block, as_rng(seed), batch_size)
+    for batch, indices in enumerate(batches):
+        start = batch * batch_size
+        means[start : start + len(indices)] = centered[indices].mean(axis=1)
     return means
 
 
