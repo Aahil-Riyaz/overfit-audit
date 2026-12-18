@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import warnings
 from collections.abc import Callable
 from dataclasses import FrozenInstanceError
 
@@ -239,3 +240,20 @@ def test_constant_differential_among_real_trials_is_refused(test: BootstrapTest)
     with_copy = np.column_stack([losing, bench])
     with pytest.raises(ValueError, match="identical to the benchmark"):
         test(with_copy, benchmark=bench)
+
+def test_stepm_warns_when_bootstrap_count_is_low() -> None:
+    data = np.random.default_rng(42).normal(size=(60, 2))
+
+    with pytest.warns(UserWarning, match="n_boot"):
+        result = stepm(data, n_boot=100, mean_block=4, seed=42)
+
+    assert result.n_boot == 100
+
+def test_stepm_does_not_warn_at_bootstrap_count_threshold() -> None:
+    data = np.random.default_rng(42).normal(size=(60, 2))
+
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", message=r".*n_boot.*", category=UserWarning)
+        result = stepm(data, n_boot=1000, mean_block=4, seed=42)
+
+    assert result.n_boot == 1000

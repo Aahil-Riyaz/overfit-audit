@@ -81,6 +81,9 @@ statistic of zero has p-value one for all three variants.
 
 ## Romano–Wolf StepM
 
+StepM emits a warning when n_boot is below 1,000 because the bootstrap
+quantile estimates may be noisy. The calculation still runs.
+
 `stepm` identifies individual trial names while controlling the familywise
 error rate at `alpha`. It orders trials by $z_k$ from largest to smallest.
 At each step it estimates the $1-\alpha$ quantile of the bootstrap maximum
