@@ -12,7 +12,7 @@ import pandas as pd
 from numpy.typing import ArrayLike
 from scipy.signal import correlate
 
-from overfit_audit._resample import as_rng, stationary_bootstrap_indices
+from overfit_audit._resample import _index_batches, as_rng, stationary_bootstrap_indices
 from overfit_audit._validation import as_returns_1d, as_returns_2d
 
 __all__ = [
@@ -208,7 +208,9 @@ def reality_check(
         A time-ordered matrix of returns or a single trial series.
     benchmark : float or array-like, default 0.0
         Benchmark return per period, given as a scalar or a series of the
-        same length as returns. Series are matched by position.
+        same length as returns. When both returns and benchmark carry a
+        pandas index, the benchmark is aligned to the returns index and must
+        have the same labels. Otherwise values are matched by position.
     n_boot : int, default 2000
         Number of stationary-bootstrap samples.
     mean_block : float, optional
@@ -268,7 +270,9 @@ def spa(
         A time-ordered matrix of returns or a single trial series.
     benchmark : float or array-like, default 0.0
         Benchmark return per period, given as a scalar or a series of the
-        same length as returns. Series are matched by position.
+        same length as returns. When both returns and benchmark carry a
+        pandas index, the benchmark is aligned to the returns index and must
+        have the same labels. Otherwise values are matched by position.
     n_boot : int, default 2000
         Number of stationary-bootstrap samples.
     mean_block : float, optional
@@ -331,7 +335,9 @@ def stepm(
         A time-ordered matrix of returns or a single trial series.
     benchmark : float or array-like, default 0.0
         Benchmark return per period, given as a scalar or a series of the
-        same length as returns. Series are matched by position.
+        same length as returns. When both returns and benchmark carry a
+        pandas index, the benchmark is aligned to the returns index and must
+        have the same labels. Otherwise values are matched by position.
     alpha : float, default 0.05
         Target familywise error rate, strictly between zero and one.
     n_boot : int, default 2000
@@ -407,6 +413,24 @@ def stepm(
     )
 
 
+def _align_benchmark(returns: _Returns, benchmark: _Benchmark) -> _Benchmark:
+    """Reorder a pandas benchmark to the returns index, refusing unmatched labels."""
+    if not isinstance(benchmark, pd.Series) or not isinstance(returns, (pd.DataFrame, pd.Series)):
+        return benchmark
+    if benchmark.index.equals(returns.index):
+        return benchmark
+    if benchmark.index.has_duplicates or returns.index.has_duplicates:
+        raise ValueError("benchmark and returns indexes must be unique to align them")
+    missing = returns.index.difference(benchmark.index)
+    extra = benchmark.index.difference(returns.index)
+    if len(missing) or len(extra):
+        raise ValueError(
+            f"benchmark index does not match the returns index: {len(missing)} return "
+            f"period(s) have no benchmark and {len(extra)} benchmark period(s) have no return"
+        )
+    return benchmark.reindex(returns.index)
+
+
 def _prepare(
     returns: _Returns,
     benchmark: _Benchmark,
@@ -426,6 +450,7 @@ def _prepare(
     ):
         raise ValueError("n_boot must be a positive integer")
 
+    benchmark = _align_benchmark(returns, benchmark)
     benchmark_values = np.asarray(benchmark, dtype=np.float64)
     if benchmark_values.ndim == 0:
         if not np.isfinite(benchmark_values):
@@ -471,12 +496,12 @@ def _bootstrap_means(
     centered: np.ndarray, n_boot: int, mean_block: float, seed: _Seed
 ) -> np.ndarray:
     n_obs, n_trials = centered.shape
-    indices = stationary_bootstrap_indices(n_obs, n_boot, mean_block, seed=as_rng(seed))
     means = np.empty((n_boot, n_trials))
     batch_size = max(1, 1_000_000 // centered.size)
-    for start in range(0, n_boot, batch_size):
-        stop = min(start + batch_size, n_boot)
-        means[start:stop] = centered[indices[start:stop]].mean(axis=1)
+    batches = _index_batches(n_obs, n_boot, mean_block, as_rng(seed), batch_size)
+    for batch, indices in enumerate(batches):
+        start = batch * batch_size
+        means[start : start + len(indices)] = centered[indices].mean(axis=1)
     return means
 
 

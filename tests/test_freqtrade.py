@@ -224,3 +224,70 @@ def test_load_hyperopt_null_epoch_or_loss_names_line(tmp_path: Path, field: str)
     path.write_text(json.dumps(good) + "\n" + json.dumps(bad) + "\n", encoding="utf-8")
     with pytest.raises(ValueError, match="line 2 of"):
         freqtrade.load_hyperopt(path)
+
+
+def _copy_backtest(tmp_path: Path) -> Path:
+    target = tmp_path / BT_JSON.name
+    target.write_bytes(BT_JSON.read_bytes())
+    return target
+
+
+@pytest.mark.parametrize("pointer_name", [".last_result.json", "custom_pointer.json"])
+def test_pointer_refuses_paths_outside_its_directory(tmp_path: Path, pointer_name: str) -> None:
+    outside = _copy_backtest(tmp_path)
+    folder = tmp_path / "results"
+    folder.mkdir()
+    pointer = folder / pointer_name
+    for latest in ("../" + outside.name, str(outside)):
+        pointer.write_text(json.dumps({"latest_backtest": latest}), encoding="utf-8")
+        with pytest.raises(ValueError, match="same directory"):
+            freqtrade.load_backtest(pointer)
+
+
+def test_pointer_refuses_symlink_leaving_its_directory(tmp_path: Path) -> None:
+    outside = _copy_backtest(tmp_path)
+    folder = tmp_path / "results"
+    folder.mkdir()
+    link = folder / "linked.json"
+    try:
+        link.symlink_to(outside)
+    except OSError:
+        pytest.skip("symlinks not available")
+    (folder / ".last_result.json").write_text(
+        json.dumps({"latest_backtest": link.name}), encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match="same directory"):
+        freqtrade.load_backtest(folder)
+
+
+def test_pointer_still_follows_a_file_beside_it(tmp_path: Path) -> None:
+    target = _copy_backtest(tmp_path)
+    (tmp_path / ".last_result.json").write_text(
+        json.dumps({"latest_backtest": target.name}), encoding="utf-8"
+    )
+    assert set(freqtrade.load_backtest(tmp_path)) == {"SyntheticTrend", "SyntheticMeanRev"}
+
+
+def test_size_limit_applies_to_json_zip_and_hyperopt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(freqtrade, "MAX_EXPORT_BYTES", 64)
+    with pytest.raises(ValueError, match="byte limit"):
+        freqtrade.load_backtest(BT_JSON)
+    with pytest.raises(ValueError, match="byte limit"):
+        freqtrade.load_backtest(BT_ZIP)
+    with pytest.raises(ValueError, match="byte limit"):
+        freqtrade.load_hyperopt(HYPEROPT_FILE)
+
+
+def test_zip_member_size_is_checked_before_reading(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A highly compressible member: small on disk, large once unpacked.
+    archive = tmp_path / "backtest-result-big.zip"
+    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("backtest-result-big.json", " " * 200_000 + "{}")
+    assert archive.stat().st_size < 10_000
+    monkeypatch.setattr(freqtrade, "MAX_EXPORT_BYTES", 100_000)
+    with pytest.raises(ValueError, match="byte limit"):
+        freqtrade.load_backtest(archive)

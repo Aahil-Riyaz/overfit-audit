@@ -1,17 +1,17 @@
-"""Tests for the trial Sharpe and effective trial count estimators."""
+"""Tests for Sharpe ratios, effective trial counts, and p-value adjustments."""
 
 from __future__ import annotations
 
 import json
 from dataclasses import FrozenInstanceError
-from typing import Literal
+from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
 import pytest
 
 from overfit_audit.sharpe import sharpe_ratio
-from overfit_audit.trials import EffectiveTrials, effective_n, trial_sharpes
+from overfit_audit.trials import EffectiveTrials, benjamini_hochberg, effective_n, trial_sharpes
 
 
 def test_trial_sharpes_preserve_dataframe_labels_and_order() -> None:
@@ -65,7 +65,36 @@ def test_eigen_count_matches_two_trial_closed_form() -> None:
     # The matrix with off-diagonal rho has eigenvalues 1 +/- rho.
     returns = np.array([[1, 5], [-1, -5], [1, 1], [-1, -1]])
     rho = 3 / np.sqrt(13)
-    assert effective_n(returns).n_eff == pytest.approx(2 / (1 + rho**2))
+    assert effective_n(returns, bias_correction=False).n_eff == pytest.approx(2 / (1 + rho**2))
+
+
+def test_eigen_bias_correction_matches_adjusted_r_squared() -> None:
+    # T = 4 and r**2 = 9/13, so the corrected square is (3 * 9/13 - 1) / 2 = 7/13.
+    returns = np.array([[1, 5], [-1, -5], [1, 1], [-1, -1]])
+    assert effective_n(returns).n_eff == pytest.approx(2 / (1 + 7 / 13))
+
+
+@pytest.mark.parametrize(("n_obs", "n_trials"), [(250, 250), (250, 1000), (60, 20)])
+def test_eigen_bias_correction_recovers_independent_trials_in_short_samples(
+    n_obs: int, n_trials: int
+) -> None:
+    returns = np.random.default_rng(n_obs + n_trials).normal(size=(n_obs, n_trials))
+    uncorrected = effective_n(returns, bias_correction=False).n_eff
+    corrected = effective_n(returns).n_eff
+    assert uncorrected < 0.8 * n_trials
+    assert corrected == pytest.approx(n_trials, rel=0.03)
+
+
+def test_eigen_bias_correction_keeps_a_common_factor() -> None:
+    # One common factor with pairwise correlation 0.5: N**2 / (N + N (N - 1) / 4).
+    rng = np.random.default_rng(13)
+    returns = rng.normal(size=(5_000, 1)) + rng.normal(size=(5_000, 30))
+    assert effective_n(returns).n_eff == pytest.approx(900 / (30 + 30 * 29 / 4), rel=0.05)
+
+
+def test_bias_correction_must_be_a_bool() -> None:
+    with pytest.raises(ValueError, match="bias_correction must be a bool"):
+        effective_n(np.random.default_rng(0).normal(size=(10, 3)), bias_correction="yes")  # type: ignore[arg-type]
 
 
 def test_clusters_find_two_correlated_blocks() -> None:
@@ -149,3 +178,46 @@ def test_effective_trials_are_frozen_and_serialize_to_json() -> None:
         "labels": [1],
     }
     assert payload["labels"] is not result.labels
+
+
+def test_benjamini_hochberg_preserves_order_and_ties() -> None:
+    p_values = np.array([0.50, 0.01, 0.04, 0.0, 0.04, 1.0])
+    p_values.setflags(write=False)
+    adjusted = benjamini_hochberg(p_values)
+    np.testing.assert_allclose(adjusted, [0.60, 0.03, 0.06, 0.0, 0.06, 1.0])
+    np.testing.assert_array_equal(p_values, [0.50, 0.01, 0.04, 0.0, 0.04, 1.0])
+
+
+@pytest.mark.parametrize("p", [0.0, 0.35, 1.0])
+def test_benjamini_hochberg_leaves_a_single_p_value_unchanged(p: float) -> None:
+    np.testing.assert_array_equal(benjamini_hochberg([p]), [p])
+
+
+@pytest.mark.parametrize(
+    ("p_values", "message"),
+    [
+        ([], "at least one value"),
+        (0.1, "one-dimensional"),
+        ([[0.1], [0.2]], "one-dimensional"),
+        ([[0.2], [0.3, 0.4]], "one-dimensional"),
+        ([0.1, np.nan], "finite"),
+        ([0.1, np.inf], "finite"),
+        ([0.1, -np.inf], "finite"),
+        ([-0.001, 0.5], r"in \[0, 1\]"),
+        ([0.5, 1.001], r"in \[0, 1\]"),
+        ([0.1j, 0.2], "real numeric"),
+        (["0.1", "0.2"], "real numeric"),
+        (np.ma.array([0.1, 0.2], mask=[False, True]), "masked"),
+    ],
+)
+def test_benjamini_hochberg_rejects_invalid_p_values(p_values: Any, message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        benjamini_hochberg(p_values)
+
+
+def test_benjamini_hochberg_matches_statsmodels() -> None:
+    multitest = pytest.importorskip("statsmodels.stats.multitest")
+    rng = np.random.default_rng(42)
+    p_values = rng.permutation(np.r_[rng.uniform(0.0, 1.0, 100), [0.0, 0.01, 0.01, 1.0]])
+    expected = multitest.multipletests(p_values, method="fdr_bh")[1]
+    np.testing.assert_allclose(benjamini_hochberg(p_values), expected, rtol=1e-14, atol=0)

@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 from pandas.api.types import is_bool_dtype, is_complex_dtype, is_integer_dtype, is_numeric_dtype
 
+from overfit_audit._json import _json_float
 from overfit_audit._resample import as_rng
 
 __all__ = [
@@ -191,8 +192,12 @@ def check_future_perturbation(
     -------
     LookaheadReport
         Comparisons of outputs before each cut after permuting the later rows
-        and multiplying their numeric values by independent uniform factors
-        in `[0.5, 1.5]`. A numeric pair matches when
+        and multiplying every numeric value in each later row by one uniform
+        factor in `[0.5, 1.5]` drawn for that row. Sharing the factor within a
+        row keeps orderings such as ``low <= close <= high`` intact. Numeric
+        columns keep their dtype: integer columns are rounded and clipped to
+        their range, so small integers can keep their value. A numeric pair
+        matches when
         `abs(other - full) <= atol + rtol * abs(full)` or both values are missing.
 
     References
@@ -223,10 +228,14 @@ def check_future_perturbation(
     for cut in positions:
         future = data.iloc[cut + rng.permutation(len(data) - cut)].copy()
         future.index = data.index[cut:]
-        factors = rng.uniform(0.5, 1.5, size=(len(future), len(numeric_columns)))
-        for column, scale in zip(numeric_columns, factors.T, strict=True):
-            scaled = future.iloc[:, column] * scale
-            future.isetitem(column, scaled.astype(object) if column in wide_integers else scaled)
+        # One factor per row keeps relations inside a row, such as low <= open,
+        # close <= high, while every future value still changes.
+        factors = rng.uniform(0.5, 1.5, size=len(future))
+        for column in numeric_columns:
+            future.isetitem(
+                column,
+                _scale_column(future.iloc[:, column], factors, column in wide_integers),
+            )
 
         perturbed = pd.concat([prefix_data.iloc[:cut], future])
         other = _run_signal(fn, perturbed)
@@ -297,6 +306,23 @@ def _validate_inputs(data: pd.DataFrame, rtol: float, atol: float) -> None:
 
 def _integer(value: object) -> bool:
     return isinstance(value, Integral) and not isinstance(value, bool)
+
+
+def _scale_column(values: pd.Series, factors: np.ndarray, exact: bool) -> pd.Series:
+    """Multiply a numeric column by per-row factors and keep its dtype.
+
+    Integer columns are rounded to the nearest integer and clipped to the
+    dtype's range; integers beyond 2**53 stay in an object column as before.
+    """
+    scaled = values * factors
+    if exact:
+        return scaled.astype(object)
+    dtype = values.dtype
+    if is_integer_dtype(dtype):
+        info = np.iinfo(getattr(dtype, "numpy_dtype", dtype))
+        rounded = scaled.round().clip(lower=float(info.min), upper=float(info.max))
+        return rounded.astype(dtype)
+    return scaled.astype(dtype)
 
 
 def _needs_exact_integers(values: pd.Series) -> bool:
@@ -376,7 +402,8 @@ def _compare(
                 )
             )
 
-    return full_frame.size
+    # pandas 2.0 returns a NumPy integer here, which json.dumps refuses.
+    return int(full_frame.size)
 
 
 def _matches(full: pd.Series, other: pd.Series, rtol: float, atol: float) -> np.ndarray:
@@ -414,10 +441,7 @@ def _json_value(value: object) -> object:
     if isinstance(value, (np.bool_, np.integer)):
         return value.item()
     if isinstance(value, (float, np.floating)):
-        if np.isnan(value):
-            return None
-        result = float(value)
-        return result if np.isfinite(result) else str(result)
+        return _json_float(float(value))
     if isinstance(value, (date, pd.Timedelta)):
         return value.isoformat()
     if isinstance(value, (list, tuple)):

@@ -30,6 +30,14 @@ Accepted paths:
   its directory), or
 - a directory containing `.last_result.json`.
 
+A pointer's `latest_backtest` must name a file in the pointer's own directory,
+as Freqtrade writes it. Absolute paths, `..` and symlinks that lead out of that
+directory raise `ValueError`; pass such a file to `load_backtest` directly.
+Export files, and each JSON member inside a `.zip`, are read only up to
+`freqtrade.MAX_EXPORT_BYTES` (1 GiB) unpacked; larger ones raise `ValueError`
+before being read into memory. `load_hyperopt` applies the same limit to the
+`.fthypt` file.
+
 ### `daily_returns(trades, starting_balance, tz="UTC") -> pandas.Series`
 
 Converts a strategy's trade table into a contiguous series of daily realised
@@ -74,7 +82,7 @@ python examples/freqtrade_hyperopt.py
 The second command runs offline, without Freqtrade, an exchange account, or
 credentials. It reads two small synthetic files in `examples/data/`. The
 `.fthypt` file supplies the four epochs; the backtest JSON supplies the trades
-that are turned into a 24-day UTC return matrix. Each backtest is labelled
+that are turned into a 96-day UTC return matrix. Each backtest is labelled
 `epoch_1` through `epoch_4` to make the mapping explicit. For real exports,
 track that mapping yourself; the Hyperopt summaries don't contain daily returns.
 
@@ -82,17 +90,24 @@ Excerpt from the sample output:
 
 | Check | Value | Details |
 | --- | --- | --- |
-| Selected trial | epoch_1 | T = 24, observed N = 4, total n_trials = 4 |
-| DSR (n_trials=4) | 0.7561 | Primary; SR_0 = 0.0591 |
-| PBO (CSCV) | 0.7000 | 6 blocks, 20 splits, prob. OOS loss = 0.2500 |
+| Selected trial | epoch_4 | T = 96, observed N = 4, total n_trials = 4 |
+| DSR (n_trials=4) | 0.7317 | Primary; SR_0 = 0.0837 |
+| PBO (CSCV) | 0.2500 | 6 blocks, 20 splits, prob. OOS loss = 0.0000 |
 
-All fixture backtests share January 1–24, 2024 and start at 1,000 units.
+All fixture backtests share January 1–April 5, 2024 and start at 1,000 units.
 Days with no closed trade have zero realised return. When adapting this for
 your own exports, verify the actual test windows and each starting balance;
-don't fill missing coverage with zeros. This tiny dataset demonstrates the
+don't fill missing coverage with zeros. This synthetic dataset demonstrates the
 workflow, not statistical significance or whether a strategy is profitable.
 
 ## Example workflow
+
+Set the dates below to a verified common backtest window and check each
+starting balance before aligning the returns. The series returned by
+`daily_returns` already includes zero returns for days without closed trades
+between its first and last close. Reindexing adds zeros at the window edges
+only because these dates are known to be covered by every export. If coverage
+is uncertain, verify or re-export it instead of assuming zero returns.
 
 ```python
 import pandas as pd
@@ -100,12 +115,15 @@ from overfit_audit import audit
 from overfit_audit.adapters import freqtrade
 
 trades_by_strategy = freqtrade.load_backtest("user_data/backtest_results/.last_result.json")
-daily = pd.DataFrame(
-    {
-        name: freqtrade.daily_returns(df, starting_balance=1000.0)
-        for name, df in trades_by_strategy.items()
-    }
-).fillna(0.0)
+# Example dates only: use the shared UTC dates confirmed in your export metadata.
+calendar = pd.date_range("2024-01-01", "2024-04-05", freq="D", name="date")
+columns = {}
+for name, trades in trades_by_strategy.items():
+    returns = freqtrade.daily_returns(trades, starting_balance=1000.0)
+    if not returns.index.isin(calendar).all():
+        raise ValueError(f"{name} has trade closes outside the verified window")
+    columns[name] = returns.reindex(calendar, fill_value=0.0)
+daily = pd.DataFrame(columns, index=calendar)
 
 epochs = freqtrade.load_hyperopt("user_data/hyperopt_results/strategy_Example.fthypt")
 report = audit(daily, n_trials=max(len(epochs), daily.shape[1]), seed=0)
@@ -128,7 +146,7 @@ print(report.to_markdown())
   backtests when you need per-period return columns for CSCV, SPA, or StepM.
 - **Aligning multiple strategies**: different strategies may have different
   first or last close dates; align their daily series on a common calendar
-  before calling `audit(...)` (filling non-trading days with `0.0` explicitly).
+  before calling `audit(...)` (zero-fill only confirmed coverage without closed trades).
 
 ## References
 

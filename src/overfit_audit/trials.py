@@ -1,4 +1,4 @@
-"""Per-period trial Sharpes and estimates of the effective search size."""
+"""Per-trial Sharpe ratios, effective trial counts, and p-value adjustments."""
 
 from __future__ import annotations
 
@@ -13,9 +13,9 @@ from numpy.typing import ArrayLike, NDArray
 from scipy.cluster.hierarchy import fcluster, linkage
 from scipy.spatial.distance import squareform
 
-from overfit_audit._validation import as_returns_2d
+from overfit_audit._validation import as_p_values_1d, as_returns_2d
 
-__all__ = ["EffectiveTrials", "effective_n", "trial_sharpes"]
+__all__ = ["EffectiveTrials", "benjamini_hochberg", "effective_n", "trial_sharpes"]
 
 
 @dataclass(frozen=True)
@@ -98,6 +98,7 @@ def effective_n(
     returns: ArrayLike | pd.Series | pd.DataFrame,
     method: Literal["eigen", "clusters"] = "eigen",
     threshold: float = 0.5,
+    bias_correction: bool = True,
 ) -> EffectiveTrials:
     """Estimate the effective number of trials from return correlations.
 
@@ -111,6 +112,10 @@ def effective_n(
         count.
     threshold : float, default 0.5
         Minimum within-cluster correlation in [-1, 1]. Used by "clusters".
+    bias_correction : bool, default True
+        Remove the small-sample noise from the squared correlations before
+        computing the participation ratio. Used by "eigen". Set to False for
+        the uncorrected estimate of earlier versions.
 
     Returns
     -------
@@ -130,10 +135,21 @@ def effective_n(
     pairwise distance ``sqrt((1 - rho) / 2)`` for correlation rho and cuts the
     complete-linkage hierarchy at the distance corresponding to the threshold.
 
-    The sample participation ratio is biased low unless the number of trials
-    N is much smaller than the number of periods T. With independent trials,
-    it is about 0.5 N when T = N = 250 and 0.2 N when T = 250 and N = 1000.
-    A smaller trial count makes the deflated Sharpe ratio more optimistic.
+    The uncorrected sample participation ratio is biased low unless the
+    number of trials N is much smaller than the number of periods T, because
+    each sample correlation carries noise with ``E[r**2] = 1 / (T - 1)`` even
+    for independent trials. With independent trials it is about 0.5 N when
+    T = N = 250 and 0.2 N when T = 250 and N = 1000. A smaller trial count
+    makes the deflated Sharpe ratio more optimistic.
+
+    With ``bias_correction=True`` each off-diagonal squared correlation is
+    replaced by ``((T - 1) * r**2 - 1) / (T - 2)``, the adjusted R-squared of
+    one regressor, which removes that noise on average. Negative values are
+    kept so the noise cancels across pairs; the sum of the matrix is floored
+    at N. With independent trials the corrected count is close to N at
+    T = N = 250 and at T = 250, N = 1000. Needs at least three periods;
+    with two it falls back to the uncorrected estimate.
+
     Use the raw trial count by default for deflation and treat this estimated
     count as a secondary diagnostic.
 
@@ -153,6 +169,8 @@ def effective_n(
         raise ValueError("method must be 'eigen' or 'clusters'")
     if method == "clusters" and not -1.0 <= threshold <= 1.0:
         raise ValueError("threshold must be a correlation in [-1, 1]")
+    if not isinstance(bias_correction, (bool, np.bool_)):
+        raise ValueError(f"bias_correction must be a bool, got {bias_correction!r}")
 
     values = _scaled_returns(returns)
     n_trials = values.shape[1]
@@ -172,10 +190,55 @@ def effective_n(
     if method == "eigen":
         # For a correlation matrix, sum(lambda) is N and sum(lambda**2) is
         # the squared Frobenius norm.
-        n_eff = n_trials**2 / np.sum(correlation**2)
+        squared = correlation**2
+        n_obs = values.shape[0]
+        if bias_correction and n_obs > 2:
+            squared = ((n_obs - 1) * squared - 1.0) / (n_obs - 2)
+            np.fill_diagonal(squared, 1.0)
+        n_eff = n_trials**2 / max(float(np.sum(squared)), float(n_trials))
         return EffectiveTrials(float(np.clip(n_eff, 1.0, n_trials)), n_trials, method, None)
 
     distances = squareform(np.sqrt((1.0 - correlation) / 2.0), checks=False)
     hierarchy = linkage(distances, method="complete")
     labels = fcluster(hierarchy, t=sqrt((1.0 - threshold) / 2.0), criterion="distance")
     return EffectiveTrials(float(len(np.unique(labels))), n_trials, method, labels.tolist())
+
+
+def benjamini_hochberg(p_values: ArrayLike) -> NDArray[np.float64]:
+    """Adjust a family of per-trial p-values for false discovery rate control.
+
+    Parameters
+    ----------
+    p_values : array-like of shape (n_trials,)
+        One raw p-value per trial in the full testing family. Values must be
+        finite and in [0, 1], with at least one trial.
+
+    Returns
+    -------
+    numpy.ndarray
+        Adjusted p-values in the original trial order.
+
+    Notes
+    -----
+    For sorted p-values p(1) <= ... <= p(m), the adjustment at rank i is
+    min(1, min(m * p(j) / j for j >= i)). The suffix minimum implements the
+    Benjamini-Hochberg step-up rule and gives ties the same adjusted value.
+    The procedure controls the false discovery rate for independent tests
+    and under certain forms of positive dependence, not arbitrary dependence.
+
+    References
+    ----------
+    Benjamini, Y. and Hochberg, Y. (1995). Controlling the false discovery
+    rate: a practical and powerful approach to multiple testing. JRSS B
+    57(1), 289-300. https://doi.org/10.1111/j.2517-6161.1995.tb02031.x
+    Benjamini, Y. and Yekutieli, D. (2001). The control of the false
+    discovery rate in multiple testing under dependency. Annals of
+    Statistics 29(4), 1165-1188. https://doi.org/10.1214/aos/1013699998
+    """
+    values = as_p_values_1d(p_values)
+    order = np.argsort(values, kind="stable")
+    ranks = np.arange(1, values.size + 1)
+    scaled = values[order] * (values.size / ranks)
+    adjusted = np.empty_like(values)
+    adjusted[order] = np.minimum(1.0, np.minimum.accumulate(scaled[::-1])[::-1])
+    return adjusted

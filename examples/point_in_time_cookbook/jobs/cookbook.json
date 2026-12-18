@@ -1,0 +1,7 @@
+{
+  "description": "Audit three synthetic rules using verified point-in-time inputs",
+  "paths": ["input"],
+  "workdir": "input",
+  "command": ["{python}", "-B", "audit_demo.py"],
+  "timeout_minutes": 2
+}

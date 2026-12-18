@@ -72,9 +72,18 @@ def test_garch11_matches_scalar_recursion() -> None:
         expected[idx] = np.sqrt(variance) * innovation
         variance = omega + alpha * expected[idx] ** 2 + beta * variance
 
+    expected = np.expm1(expected)
     actual = garch11(n_obs, omega, alpha, beta, df, seed=np.random.default_rng(seed))
     np.testing.assert_allclose(actual, expected, rtol=1e-12)
     np.testing.assert_allclose(garch11(1, omega, alpha, beta, df, seed), expected[:1])
+
+
+def test_garch11_simple_returns_stay_above_minus_one() -> None:
+    # Crypto-like volatility with heavy tails used to give returns below -1.
+    returns = garch11(20_000, omega=5e-4, alpha=0.2, beta=0.75, df=2.5, seed=3)
+    assert np.isfinite(returns).all()
+    assert returns.min() > -1.0
+    assert (np.cumprod(1.0 + returns) > 0).all()
 
 
 def test_garch11_moments_and_volatility_persistence() -> None:
@@ -82,9 +91,10 @@ def test_garch11_moments_and_volatility_persistence() -> None:
     returns = garch11(100_000, omega, alpha, beta, df, seed=50)
     expected_variance = omega / (1 - alpha - beta)
 
-    assert returns.mean() == pytest.approx(0.0, abs=0.0001)
-    assert returns.var() == pytest.approx(expected_variance, rel=0.07)
-    squared = returns**2
+    log_returns = np.log1p(returns)
+    assert log_returns.mean() == pytest.approx(0.0, abs=0.0001)
+    assert log_returns.var() == pytest.approx(expected_variance, rel=0.07)
+    squared = log_returns**2
     assert np.corrcoef(squared[1:], squared[:-1])[0, 1] > 0.12
     assert np.corrcoef(squared[8:], squared[:-8])[0, 1] > 0.05
 
@@ -772,6 +782,7 @@ def test_trade_null_to_dict_json_round_trip() -> None:
         "share_better",
         "n_sims",
         "n_trades",
+        "min_candidates",
     }
     round_tripped = json.loads(json.dumps(payload, allow_nan=False))
     assert round_tripped == payload
@@ -980,6 +991,19 @@ def test_price_index_must_be_strictly_increasing(kind: str, entry_kind: str) -> 
             draw_entries(trades, index, window=window, n_sims=50, seed=0)
 
 
+def test_trade_null_reports_smallest_entry_window_at_series_end() -> None:
+    dates = pd.date_range("2022-01-01", "2022-02-06")
+    high, low, close = _prices(dates)
+    trades = pd.DataFrame(
+        {"entry": dates[[5, 31]], "side": 1, "stop": 0.02, "target": 0.04, "max_bars": 5}
+    )
+    result = random_trade_null(trades, high, low, close, n_sims=50, seed=0)
+    assert result.min_candidates == 1
+    assert result.to_dict()["min_candidates"] == 1
+    wider = random_trade_null(trades, high, low, close, window="all", n_sims=50, seed=0)
+    assert wider.min_candidates == len(dates) - 5
+
+
 def test_increasing_index_still_accepted() -> None:
     high, low, close = _prices(_DATES)
     trades = pd.DataFrame(
@@ -1127,3 +1151,63 @@ def test_draw_entries_is_uniform_over_candidates(window: str | int) -> None:
         assert counts.sum() == n_sims  # every draw is an admissible candidate
         assert counts.min() > 0
         assert chisquare(counts).pvalue > 1e-6
+
+
+def _rebuilt_total_r(trades, high, low, close, drawn):
+    """Total R of each simulated history, rebuilt from ``draw_entries`` output."""
+    out = []
+    for row in drawn:
+        moved = trades.assign(entry=row)
+        out.append(float(np.sum(simulate_trades(moved, high, low, close))))
+    return np.array(out)
+
+
+def test_trade_null_and_draw_entries_share_draws_only_without_entry_ties() -> None:
+    # Pins the documented contract: both functions order draws by (entry, max_bars);
+    # random_trade_null also breaks ties by side, stop and target, draw_entries does not.
+    rng = np.random.default_rng(23)
+    high, low, close = _gbm_ohlc(160, mu=0.0, sigma=0.02, spread=0.01, rng=rng)
+    distinct = pd.DataFrame(
+        {
+            "entry": [40, 10, 90],
+            "side": [1, -1, 1],
+            "stop": [0.02, 0.03, 0.02],
+            "target": [0.04, 0.05, 0.04],
+            "max_bars": [8, 8, 12],
+        }
+    )
+    null = random_trade_null(
+        distinct, high, low, close, window="all", statistic="total_r", n_sims=40, seed=42
+    )
+    drawn = draw_entries(distinct, np.arange(len(close)), window="all", n_sims=40, seed=42)
+    np.testing.assert_allclose(
+        null.null_values, _rebuilt_total_r(distinct, high, low, close, drawn), rtol=0, atol=1e-12
+    )
+
+    # Same entry and max_bars, row order opposite to the side order.
+    tied = pd.DataFrame(
+        {
+            "entry": [30, 30],
+            "side": [1, -1],
+            "stop": [0.02, 0.02],
+            "target": [0.04, 0.04],
+            "max_bars": [8, 8],
+        }
+    )
+    first = random_trade_null(
+        tied, high, low, close, window="all", statistic="total_r", n_sims=40, seed=42
+    )
+    swapped = random_trade_null(
+        tied.iloc[::-1].reset_index(drop=True),
+        high,
+        low,
+        close,
+        window="all",
+        statistic="total_r",
+        n_sims=40,
+        seed=42,
+    )
+    np.testing.assert_array_equal(first.null_values, swapped.null_values)
+    drawn_tied = draw_entries(tied, np.arange(len(close)), window="all", n_sims=40, seed=42)
+    rebuilt = _rebuilt_total_r(tied, high, low, close, drawn_tied)
+    assert not np.allclose(first.null_values, rebuilt, rtol=0, atol=1e-12)

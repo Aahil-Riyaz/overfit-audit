@@ -9,8 +9,10 @@ its expected differential is at most zero. Higher returns favor the trial.
 
 Pass a matrix with periods in rows and trials in columns, or a single series.
 Pass `benchmark` as a constant return per period or as a series with one value
-per row in the same time order. Benchmark values are matched by position,
-including when both inputs have pandas indexes. Put all trials and the
+per row. When both the returns and the benchmark have pandas indexes, the
+benchmark is reordered to the returns index; labels present in only one of
+them raise `ValueError`. Otherwise values are matched by position, so give
+them in the same time order. Put all trials and the
 benchmark on the same return units and observation frequency. Inputs must be
 finite, and both trial returns and their differentials must vary.
 
@@ -35,6 +37,15 @@ $T-h$ observations and each norm uses $T-h-1$. The standalone
 `optimal_block_length` returns the estimate before applying the minimum of
 one.
 
+With little serial dependence in the daily trial differentials, the automatic
+length can be close to one. This is expected: at one the sampler still keeps
+the trial columns together, but it draws periods independently. Overlapping
+multi-period returns or smoothed series can have dependence across several
+periods; in that case, compare results with a longer block as a sensitivity
+check. For example, `reality_check(returns, benchmark, mean_block=5, seed=7)`
+sets the expected block length to five observations instead of estimating it.
+Five is an example, not a default or a rule for choosing the length.
+
 `n_boot` controls the number of joint resamples. Increase it when the p-value
 or a critical value lies near a decision threshold. Pass a fixed integer
 `seed` for repeatable draws. A supplied NumPy generator advances with use.
@@ -57,6 +68,11 @@ bootstrap maximum and reduce power.
 statistic $\max(0,\max_k z_k)$. The stationary-bootstrap long-run variance
 estimate for $\hat\omega_k^2$ uses circular sample autocovariances
 $\gamma^c_{hk}$ and weights $(1-h/T)(1-1/L)^h$ for lags $h=1,\ldots,T-1$.
+Since $\gamma^c_{hk}=\gamma_{hk}+\gamma_{T-h,k}$, this is the same number as
+Hansen's (2005) estimator written with ordinary (non-circular)
+autocovariances $\gamma_{hk}$ and the Politis-Romano weights
+$(1-h/T)(1-1/L)^h+(h/T)(1-1/L)^{T-h}$; the circular form is computed with one
+FFT.
 The original-sample standard deviations are also used in the bootstrap
 statistics. The three p-values use different trial means under the null.
 

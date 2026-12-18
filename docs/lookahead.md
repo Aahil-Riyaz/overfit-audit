@@ -18,12 +18,15 @@ access to row `c`.
 `check_future_perturbation(fn, data, cuts=None, n_cuts=20, seed=0, rtol=1e-9, atol=1e-12)`
 compares the full signal before each cut with a run on the same historical
 prefix and an altered suffix. It permutes rows `c:` together and places them
-on the original suffix index. It multiplies each numeric value in the suffix
-by an independent uniform factor in `[0.5, 1.5]`. Boolean and other nonnumeric
-columns are permuted with the rows. Scaling integer columns can affect their
-dtypes. The check stores integers outside float64's exact integer range
-alongside scaled values in object columns to preserve the historical values.
-Dtype-sensitive signal functions can detect either change.
+on the original suffix index. It draws one uniform factor in `[0.5, 1.5]` for
+each suffix row and multiplies every numeric value in that row by it, so
+relations within a row, such as `low <= open, close <= high`, still hold after
+the change. Boolean and other nonnumeric columns are permuted with the rows.
+Numeric columns keep their dtype: integer columns are rounded to the nearest
+integer and clipped to their dtype's range, so small integers such as 0 or 1
+can keep their value. The check stores integers outside float64's exact integer
+range alongside scaled values in object columns to preserve the historical
+values; a dtype-sensitive signal function can detect that change.
 
 Both checks accept explicit integer cuts in `[1, len(data) - 1]`. If `cuts` is
 omitted, they sample up to `n_cuts` distinct positions using `seed`. Supply an
