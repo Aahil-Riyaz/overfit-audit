@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 
 import numpy as np
 import pytest
@@ -36,3 +37,16 @@ def test_deflated_sharpe_ratio_accepts_numeric_n_trials() -> None:
     eff = S.deflated_sharpe_ratio(returns, n_trials=np.float64(3.5), sr_variance=0.1)
     assert one.n_trials == 1.0
     assert eff.n_trials == 3.5
+
+
+@pytest.mark.parametrize("helper", [S.sharpe_ratio, S.moments])
+def test_sharpe_sample_requirements(helper: Callable[[list[float] | np.ndarray], object]) -> None:
+    with pytest.raises(ValueError, match="at least 3"):
+        helper([0.01, 0.02])
+    for scale in (1.0, -100.0):
+        with pytest.raises(ValueError, match="nearly constant"):
+            helper(scale * np.array([0.01, 0.01 + 1e-15, 0.01]))
+
+
+def test_small_varying_returns_are_valid() -> None:
+    assert S.sharpe_ratio([1e-18, 2e-18, 3e-18]) == pytest.approx(2.0)
