@@ -7,8 +7,6 @@ import re
 import time
 from pathlib import Path
 
-import pytest
-
 import overfit_audit
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -131,7 +129,6 @@ def test_skills_front_matter() -> None:
         )
 
 
-@pytest.mark.filterwarnings("ignore:StepM with n_boot:UserWarning")
 def test_skills_python_blocks_execute() -> None:
     skill_files = _skill_files()
     assert skill_files, "No skills/*/SKILL.md files found"
