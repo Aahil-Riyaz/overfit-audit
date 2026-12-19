@@ -1,0 +1,50 @@
+# Contributors
+
+Thank you to everyone who has helped build overfit-audit.
+
+This list comes from the repository's public history and is refreshed before each release.
+Code is only one way to contribute: bug reports, reviews, tests, documentation and helpful
+discussion all count. [GOVERNANCE.md](GOVERNANCE.md#recognition) explains how contributions are
+recognized. People appear in the order of their first contribution. If you would like to be left out
+or listed differently, open an issue or say so in a pull request.
+
+Maintainer: [@javadzareei](https://github.com/javadzareei)
+
+## Pull requests
+
+- [@A3GlS](https://github.com/A3GlS)
+  - [#24](https://github.com/javadzareei/overfit-audit/pull/24) Preserve literal backslashes before pipes in Markdown reports
+  - [#26](https://github.com/javadzareei/overfit-audit/pull/26) Clarify adapter support and show effective trial count in the quick start
+  - [#25](https://github.com/javadzareei/overfit-audit/pull/25) Reject boolean total\_profit in the hyperopt fallback
+  - [#29](https://github.com/javadzareei/overfit-audit/pull/29) Fix GitHub math formatting in the methods guides
+  - [#27](https://github.com/javadzareei/overfit-audit/pull/27) Document finite resampling conventions for Reality Check, StepM and the random-trade null
+  - [#63](https://github.com/javadzareei/overfit-audit/pull/63) Check that audit results are invariant to trial column order
+- [@hemreduru](https://github.com/hemreduru)
+  - [#30](https://github.com/javadzareei/overfit-audit/pull/30) Reject single-trial CSCV and warn on two-period correlations
+- [@limeefun](https://github.com/limeefun)
+  - [#64](https://github.com/javadzareei/overfit-audit/pull/64) docs: plot the quickstart PBO diagnostics
+  - [#73](https://github.com/javadzareei/overfit-audit/pull/73) Add Benjamini-Hochberg adjustment for trial p-values
+- [@LetMeSleep8h](https://github.com/LetMeSleep8h)
+  - [#59](https://github.com/javadzareei/overfit-audit/pull/59) Use the same JSON representation for non-finite report and lookahead values
+- [@bytevion-com](https://github.com/bytevion-com)
+  - [#61](https://github.com/javadzareei/overfit-audit/pull/61) Report rows excluded from the PBO estimate in Markdown
+- [@atom2558](https://github.com/atom2558)
+  - [#62](https://github.com/javadzareei/overfit-audit/pull/62) Declare supported Python versions in package metadata
+  - [#82](https://github.com/javadzareei/overfit-audit/pull/82) Pin the PyPI publish action to v1.14.3
+  - [#86](https://github.com/javadzareei/overfit-audit/pull/86) Explain short automatic bootstrap block lengths
+  - [#92](https://github.com/javadzareei/overfit-audit/pull/92) Align and extend the offline Freqtrade demo
+- [@victorhobdev](https://github.com/victorhobdev)
+  - [#65](https://github.com/javadzareei/overfit-audit/pull/65) Document MinTRL, PBO rank conventions and sample variance
+  - [#84](https://github.com/javadzareei/overfit-audit/pull/84) Reject WalkForward purges that empty the training window
+  - [#88](https://github.com/javadzareei/overfit-audit/pull/88) Batch stationary bootstrap draws while preserving seeded results
+  - [#87](https://github.com/javadzareei/overfit-audit/pull/87) Add optional purging at CSCV split boundaries
+  - [#89](https://github.com/javadzareei/overfit-audit/pull/89) Reject undersized and nearly constant Sharpe samples
+  - [#91](https://github.com/javadzareei/overfit-audit/pull/91) Report the smallest candidate window in random trade null results
+  - [#90](https://github.com/javadzareei/overfit-audit/pull/90) Support reproducible warmup sampling and deduplicate explicit starts
+- [@AndresBarriosProgramacion26](https://github.com/AndresBarriosProgramacion26)
+  - [#69](https://github.com/javadzareei/overfit-audit/pull/69) docs: complete the related tools list in the README
+  - [#71](https://github.com/javadzareei/overfit-audit/pull/71) docs: add a reproducible point-in-time audit cookbook
+- [@ImagineNotChetng](https://github.com/ImagineNotChetng)
+  - [#94](https://github.com/javadzareei/overfit-audit/pull/94) Accept targets and groups when counting time-series splits
+- [@aliang5204](https://github.com/aliang5204)
+  - [#58](https://github.com/javadzareei/overfit-audit/pull/58) Document StepM critical value order

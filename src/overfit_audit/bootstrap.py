@@ -90,7 +90,9 @@ class StepMResult:
     """Romano and Wolf's StepM discoveries and the critical values used.
 
     Statistics and adjusted p-values follow the input trial order. Superior
-    trials follow the order of discovery.
+    trials follow the order of discovery. ``critical_values[k]`` is the
+    cutoff used in step ``k + 1``; the final value may be the cutoff of a
+    stopping step that discovers no new trial.
     """
 
     statistics: list[float]
