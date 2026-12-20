@@ -13,7 +13,8 @@ abstract: >-
   walk-forward and combinatorial cross-validation, look-ahead signal audits,
   and null-model false-positive calibration.
 authors:
-  - name: "The overfit-audit authors"
+  - family-names: "Zareei"
+    given-names: "Javad"
 keywords:
   - backtest
   - overfitting
