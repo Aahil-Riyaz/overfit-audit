@@ -22,9 +22,13 @@ Search 200 moving-average crossover rules on a **pure random walk** (there is no
 best one, and audit the search ([full script](https://github.com/javadzareei/overfit-audit/blob/main/examples/quickstart.py)):
 
 ```python
+# Excerpt: `trials` holds the 200 return series built in the full script.
 report = audit(pd.DataFrame(trials), n_boot=2000, pbo_blocks=16, seed=0)
 print(report.to_markdown())
 ```
+
+To run it yourself, copy the Quick start code further down or
+download the full script.
 
 The best rule looks decent on its own (per-period Sharpe 0.0405, about 0.64 annualised). The audit says
 it is luck:
@@ -163,8 +167,6 @@ print(f"observed={result.observed:.3f}R, null_mean={result.null_mean:.3f}R, p={r
 
 Conventions used across all modules:
 
-- Report labels and lookahead values serialize NaN as JSON null and infinities as the strings "inf" and "-inf".
-
 - **Input shape**: `T x N` matrix with rows in chronological order (oldest
   first) and columns as trials.
 - **Units**: Sharpe ratios are **per period**, never annualised silently. Use
@@ -180,10 +182,12 @@ Conventions used across all modules:
   a winner ranked exactly at the median counts as overfit (`logit = 0`).
 - **Validation**: NaN, infinite values, constant series, and too-short inputs
   raise `ValueError` instead of being silently dropped or filled.
+- **Serialization**: report labels and lookahead values serialize NaN as JSON
+  null and infinities as the strings "inf" and "-inf".
 
 ### Audit a Freqtrade Hyperopt run
 
-Try the [offline Freqtrade example](https://github.com/javadzareei/overfit-audit/blob/main/docs/freqtrade.md#run-the-offline-demo): four synthetic Hyperopt epochs and matching backtest exports in, a Markdown audit out. No Freqtrade install, exchange data, or keys.
+Try the [offline Freqtrade example](https://github.com/javadzareei/overfit-audit/blob/main/docs/freqtrade.md#run-the-offline-demo): four synthetic Hyperopt epochs and matching backtest exports in, a Markdown audit out. It runs from a clone of this repository, with no Freqtrade install, exchange data, or keys.
 
 ## How to read the numbers
 
