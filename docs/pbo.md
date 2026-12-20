@@ -12,6 +12,10 @@ matrix has periods in rows, ordered oldest first, and trials in columns.
 Supply at least two trial columns. The result preserves DataFrame column
 labels in `trial_names`.
 
+See [conventions.md](conventions.md#probability-of-backtest-overfitting-pbo-boundary)
+for a worked two-trial example of the `logit <= 0` boundary and how it differs
+from counting only `logit < 0`.
+
 ## Splits and scores
 
 With `T` periods and an even number of blocks `S = n_blocks`, the function
