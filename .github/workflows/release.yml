@@ -2,8 +2,8 @@ name: Release
 
 # Publishes to PyPI when a version tag (for example v0.1.0) is pushed.
 # Uses PyPI Trusted Publishing (OpenID Connect): no API token is stored
-# in this repository. The tagged commit must be on main, and linting
-# and tests must pass before anything is built or published.
+# in this repository. The tagged commit must be on main, linting
+# must pass before the build, and the tests before anything is published.
 
 on:
   push:
