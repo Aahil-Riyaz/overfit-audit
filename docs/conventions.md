@@ -28,12 +28,12 @@ is explicit. For odd `N`, the midpoint is an integer rank and the same boundary
 applies without a tie. To apply the strict convention by hand, count only
 negative logits with `logits < 0` instead of `logits <= 0`.
 
-Implementation: [`cscv`](../src/overfit_audit/pbo.py#L295-L303) computes the
-average rank and logit, and sets `pbo = np.mean(logits <= 0)` in
-[src/overfit_audit/pbo.py](../src/overfit_audit/pbo.py#L312). The tie
-behaviour is pinned by
-[`test_cscv_oos_ties_use_average_rank`](../tests/test_pbo.py#L59-L64) and
-[`test_cscv_all_metric_scores_tied`](../tests/test_pbo.py#L67-L74).
+Implementation: `cscv()` in
+[src/overfit_audit/pbo.py](../src/overfit_audit/pbo.py) computes the
+average-rank `rank` and the `logits`; the `pbo=` line in its return applies
+`logits <= 0`. The tie behaviour is pinned by
+`test_cscv_oos_ties_use_average_rank` and `test_cscv_all_metric_scores_tied`
+in [tests/test_pbo.py](../tests/test_pbo.py).
 
 ### Reproducible example
 
