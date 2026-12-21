@@ -86,6 +86,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The offline Freqtrade demo covers 96 days across four synthetic trials and
   aligns returns to a verified coverage window.
 - The README lists all related tools.
+- `examples/plots.py` draws a histogram of the quickstart's CSCV rank logits
+  without a display, marking the out-of-sample median, PBO and split count, and
+  `docs/pbo.md` explains it. Matplotlib stays optional.
 
 ### Project
 
