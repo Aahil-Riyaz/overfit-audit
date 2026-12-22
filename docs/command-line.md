@@ -3,9 +3,8 @@
 This page takes you from installing the package to an answer about your own backtest, without
 writing Python.
 
-> The command is new. If `overfit-audit` is not found after `pip install overfit-audit`, the release you
-> have is older. Until the next release, install the current state with
-> `pip install git+https://github.com/javadzareei/overfit-audit`.
+> The command is new in 0.6.0. If `overfit-audit` is not found, your version is older: update it with
+> `pip install --upgrade overfit-audit`.
 
 ## 1. Try it with made-up data
 

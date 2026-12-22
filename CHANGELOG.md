@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-22
+
+You can now audit a CSV file without writing Python. One change can stop code that ran before: `audit()`
+refuses numbers that look like account values or prices. Convert them to returns first, or pass
+`values="returns"` if they really are returns.
+
+### Added
+
+- Command line: `overfit-audit audit trials.csv` audits a CSV file and explains the result and its limits in
+  plain words, and `overfit-audit example trials.csv` writes a file to try. The same text is available as
+  `AuditReport.explain()`. [docs/command-line.md](docs/command-line.md) is a five-minute guide.
+- `stepm` and `audit()` warn when `n_boot` is below 1,000, because the StepM cutoffs are noisy then. The
+  calculation still runs. Thanks to @NANA-YMS.
+
+### Changed
+
+- `audit()` refuses numbers that look like account values or prices instead of calling noise a triumph; pass
+  `values="returns"` if they really are returns.
+
+### Fixed
+
+- `freqtrade.daily_returns` reports an unknown time zone as a `ValueError` that names the zone.
+
 ## [0.5.0] - 2026-12-22
 
 One change can stop code that ran before: `audit()` with `n_trials` larger than the number of return columns now
