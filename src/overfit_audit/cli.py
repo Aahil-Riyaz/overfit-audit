@@ -12,6 +12,7 @@ import difflib
 import json
 import math
 import sys
+import warnings
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -27,6 +28,8 @@ _DOCS = "https://github.com/javadzareei/overfit-audit/blob/main/docs/command-lin
 _NO_SKILL = "no-skill"
 # Returns times bootstrap draws from which the audit takes more than about 15 seconds.
 _LARGE = 600_000_000
+# Below this many draws, stepm() warns that its cutoffs are noisy.
+_FEW_DRAWS = 1000
 
 
 def _positive_int(text: str) -> int:
@@ -237,16 +240,24 @@ def _audit(args: argparse.Namespace) -> None:
             "look, --n-boot 500 is faster.",
             file=sys.stderr,
         )
-    report = audit(
-        table.returns,
-        selected=_position(args.selected, table),
-        n_trials=tries,
-        n_boot=args.n_boot,
-        pbo_blocks=args.pbo_blocks,
-        seed=args.seed,
-        sr_variance=sr_variance,
-        values="returns",  # read_returns has already refused or converted account values
-    )
+    if args.n_boot < _FEW_DRAWS:
+        table.notes.append(
+            f"Bootstrap draws: {args.n_boot}. That is fine for a first look, but the StepM result "
+            "is noisy; use the default for the final answer."
+        )
+    with warnings.catch_warnings():
+        # The note above says it in plain words.
+        warnings.filterwarnings("ignore", message="StepM with n_boot", category=UserWarning)
+        report = audit(
+            table.returns,
+            selected=_position(args.selected, table),
+            n_trials=tries,
+            n_boot=args.n_boot,
+            pbo_blocks=args.pbo_blocks,
+            seed=args.seed,
+            sr_variance=sr_variance,
+            values="returns",  # read_returns has already refused or converted account values
+        )
     if not (args.json or args.markdown):
         print(_heading(args, table, report))
         print()

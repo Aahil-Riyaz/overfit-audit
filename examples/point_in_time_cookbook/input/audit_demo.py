@@ -21,7 +21,7 @@ def main() -> None:
         raise ValueError("Decision timestamps must be unique and increasing")
     if not np.isfinite(returns.to_numpy(dtype=float)).all():
         raise ValueError("Expected only finite synthetic returns")
-    report = audit(returns, n_boot=200, pbo_blocks=8, seed=17)
+    report = audit(returns, n_boot=1000, pbo_blocks=8, seed=17)
     if report.n_obs != len(returns) or report.n_observed_trials != len(RULES):
         raise RuntimeError("Audit dimensions differed from the panel")
     if report.selected not in RULES or report.pbo is None:

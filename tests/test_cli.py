@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import warnings
 from pathlib import Path
 from typing import Any
 
@@ -18,7 +19,7 @@ from overfit_audit._explain import LIMITS
 from overfit_audit._table import looks_like_levels, read_returns
 from overfit_audit.cli import main
 
-FAST = ["--n-boot", "200", "--pbo-blocks", "4"]
+FAST = ["--n-boot", "1000", "--pbo-blocks", "4"]
 
 
 def noise(n_obs: int = 120, n_trials: int = 5, seed: int = 0) -> pd.DataFrame:
@@ -106,7 +107,7 @@ def test_json_is_to_dict_and_markdown_is_to_markdown(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     path = save(noise(), tmp_path)
-    expected = audit(read_returns(path).returns, n_boot=200, pbo_blocks=4)
+    expected = audit(read_returns(path).returns, n_boot=1000, pbo_blocks=4)
     assert json.loads(answer(capsys, path, "--json")) == expected.to_dict()
     assert answer(capsys, path, "--markdown") == expected.to_markdown() + "\n"
 
@@ -214,6 +215,22 @@ def test_large_files_say_that_they_take_time(
     monkeypatch.setattr("overfit_audit.cli._LARGE", 1000)
     assert main(["audit", save(noise(), tmp_path), *FAST]) == 0
     assert "--n-boot 500 is faster" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("options", [[], ["--json"], ["--markdown"]])
+def test_few_draws_are_explained_without_a_python_warning(
+    tmp_path: Path, capfd: pytest.CaptureFixture[str], options: list[str]
+) -> None:
+    path = save(noise(), tmp_path)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert main(["audit", path, "--n-boot", "999", "--pbo-blocks", "4", *options]) == 0
+    captured = capfd.readouterr()
+    note = "Bootstrap draws: 999. That is fine for a first look"
+    assert note in (captured.err if options else captured.out)
+    assert main(["audit", path, *FAST, *options]) == 0
+    captured = capfd.readouterr()
+    assert "Bootstrap draws" not in captured.out + captured.err
 
 
 def test_standard_input(
@@ -325,7 +342,7 @@ def test_account_values_are_refused_and_converted(
     frame = noise()
     equity = start * (1.0 + frame).cumprod()
     # The trap this guards against: taken as returns, noise looks like a triumph.
-    assert audit(equity, n_boot=200, pbo_blocks=4, values="returns").dsr.probability > 0.999
+    assert audit(equity, n_boot=1000, pbo_blocks=4, values="returns").dsr.probability > 0.999
     path = save(equity, tmp_path)
     message = refused(capsys, path)
     assert "look like account values or prices" in message
@@ -447,7 +464,7 @@ def unwrapped(text: str) -> str:
 
 
 def test_explain_luck() -> None:
-    report = audit(noise(), n_boot=200, pbo_blocks=4)
+    report = audit(noise(), n_boot=1000, pbo_blocks=4)
     text = report.explain()
     assert text.startswith("RESULT: this could be luck.")
     assert "Better than the best of 5 lucky ones? (DSR)" in text
@@ -457,11 +474,11 @@ def test_explain_luck() -> None:
 def test_explain_every_bar_met() -> None:
     frame = noise(n_obs=600)
     frame["rule_3"] += 0.004
-    text = audit(frame, n_boot=500, pbo_blocks=8).explain()
+    text = audit(frame, n_boot=1000, pbo_blocks=8).explain()
     assert text.startswith("RESULT: luck in the search is an unlikely explanation.")
     assert "not proof that the strategy will make money" in unwrapped(text)
     assert "Passed: 'rule_3'." in unwrapped(text)
-    single = audit(frame["rule_3"], n_boot=500).explain()
+    single = audit(frame["rule_3"], n_boot=1000).explain()
     assert single.startswith("RESULT: luck is an unlikely explanation.")
 
 
@@ -469,14 +486,14 @@ def test_explain_checks_disagree() -> None:
     # The selected rule is strong, but a high benchmark makes SPA fail.
     frame = noise(n_obs=600)
     frame["rule_3"] += 0.004
-    text = audit(frame, benchmark=0.02, n_boot=500, pbo_blocks=8).explain()
+    text = audit(frame, benchmark=0.02, n_boot=1000, pbo_blocks=8).explain()
     assert text.startswith("RESULT: the checks disagree, so treat it as unproven.")
 
 
 def test_explain_too_little_data() -> None:
     frame = noise(n_obs=20)
     frame["rule_3"] += 0.05
-    text = audit(frame, n_boot=200).explain()
+    text = audit(frame, n_boot=1000).explain()
     assert text.startswith("RESULT: too little data to judge.")
     assert "it was skipped" in unwrapped(text)
 
@@ -485,7 +502,7 @@ def test_explain_too_little_data() -> None:
 def test_every_text_has_the_limits_and_no_promise(shift: float) -> None:
     frame = noise(n_obs=600)
     frame["rule_3"] += shift
-    text = unwrapped(audit(frame, n_boot=500, pbo_blocks=8).explain(periods_per_year=252))
+    text = unwrapped(audit(frame, n_boot=1000, pbo_blocks=8).explain(periods_per_year=252))
     for limit in LIMITS:
         assert limit in text
     for promise in ("validated", "has an edge", "is profitable", "guaranteed", "recommend"):
@@ -504,7 +521,7 @@ def test_explain_rounds_against_the_reader() -> None:
 
 
 def test_explain_refuses_a_bad_year() -> None:
-    report = audit(noise(), n_boot=200, pbo_blocks=4)
+    report = audit(noise(), n_boot=1000, pbo_blocks=4)
     for value in (0.0, -1.0, float("nan")):
         with pytest.raises(ValueError, match="periods_per_year"):
             report.explain(periods_per_year=value)

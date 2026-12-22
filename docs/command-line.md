@@ -114,7 +114,8 @@ The text then shows each check with the usual bar and explains it. The bars are 
 | `--json` | Every result, the same as `AuditReport.to_dict()` |
 
 Large files take time: 1,000 variants with 1,250 rows took about a minute on one processor. Most of it goes into
-the bootstrap, so `--n-boot 500` helps for a first look. Use the default for the final answer.
+the bootstrap, so `--n-boot 500` helps for a first look. Below 1,000 draws the output says
+that the StepM result is noisy. Use the default for the final answer.
 
 `-` as the file name reads standard input. The exit code is 0 when the audit ran, whatever it found, and 2 when
 nothing was audited.
