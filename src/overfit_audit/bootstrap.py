@@ -430,7 +430,8 @@ def _align_benchmark(
     """
     if isinstance(benchmark, pd.DataFrame) and benchmark.shape[1] == 1:
         benchmark = benchmark.iloc[:, 0]
-    if not isinstance(benchmark, pd.Series) or not isinstance(returns, (pd.DataFrame, pd.Series)):
+    tables = (pd.DataFrame, pd.Series)
+    if not isinstance(benchmark, tables) or not isinstance(returns, tables):
         return benchmark
     if benchmark.index.equals(returns.index):
         return benchmark

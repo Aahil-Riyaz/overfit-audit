@@ -1,11 +1,12 @@
-"""Audit signal functions for lookahead and sensitivity to available history."""
+"""Audit signals and positions for lookahead and sensitivity to available history."""
 
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import date
 from numbers import Integral
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -13,13 +14,18 @@ from pandas.api.types import is_bool_dtype, is_complex_dtype, is_integer_dtype, 
 
 from overfit_audit._json import _json_float
 from overfit_audit._resample import as_rng
+from overfit_audit._validation import as_returns_2d
+from overfit_audit.bootstrap import _align_benchmark
+from overfit_audit.sharpe import sharpe_difference, sharpe_ratio
 
 __all__ = [
+    "DelayScan",
     "Failure",
     "LookaheadReport",
     "check_future_perturbation",
     "check_truncation",
     "check_warmup",
+    "delay_scan",
 ]
 
 _Signal = Callable[[pd.DataFrame], pd.Series | pd.DataFrame]
@@ -309,6 +315,155 @@ def check_warmup(
         n_compared += _compare(full, other, "warmup", start, rtol, atol, failures)
 
     return LookaheadReport(not failures, n_compared, failures)
+
+
+@dataclass(frozen=True)
+class DelayScan:
+    """Result of :func:`delay_scan`.
+
+    ``sharpe[d]`` and ``mean_return[d]`` belong to a run in which every position is
+    taken ``d`` bars late, per period. ``drop`` is the largest loss of Sharpe ratio
+    from one delay to the next, as a share of the best one in the scan, and
+    ``drop_delay`` is the delay at which it shows. They are 0 and ``None`` if no delay
+    has a positive Sharpe ratio or nothing is lost. ``sharp_drop`` is true when the loss
+    is at least ``max_drop`` and ``p_value`` is below ``alpha``.
+    """
+
+    sharpe: tuple[float, ...]
+    mean_return: tuple[float, ...]
+    drop: float
+    drop_delay: int | None
+    p_value: float
+    sharp_drop: bool
+    n_obs: int
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return all fields as a JSON-safe dictionary."""
+        return asdict(self)
+
+
+def delay_scan(
+    positions: Any,
+    returns: Any,
+    max_delay: int = 3,
+    *,
+    max_drop: float = 0.5,
+    alpha: float = 0.05,
+) -> DelayScan:
+    """Repeat a backtest with every position taken 0, 1, ... ``max_delay`` bars late.
+
+    A strategy that uses the price of the bar in which it trades looks good on time
+    and has nothing left one bar later. Needs only the positions, so it works with
+    the output of any backtester.
+
+    Parameters
+    ----------
+    positions : array-like, pandas.Series or pandas.DataFrame
+        Share of the account held **during** each period, negative when short, oldest
+        first: what your backtest multiplies with the returns, usually
+        ``signal.shift(1)``. A table has one column per instrument. Write 0 where
+        nothing is held; missing values are refused.
+    returns : array-like, pandas.Series or pandas.DataFrame
+        Return of the instrument in the same periods, not of the strategy, with the
+        same columns as ``positions``. Two pandas inputs are aligned by index, and
+        labels that do not match are refused.
+    max_delay : int, default 3
+        Largest delay in bars.
+    max_drop : float, default 0.5
+        Share of the best Sharpe ratio that may be lost from one delay to the next.
+    alpha : float, default 0.05
+        Level for ``p_value``. Without it, most strategies without any edge would
+        show a sharp drop, because their Sharpe ratios are noise.
+
+    Returns
+    -------
+    DelayScan
+        Mean return and Sharpe ratio at each delay, and the sharpest drop.
+
+    Raises
+    ------
+    ValueError
+        If the inputs are invalid or do not match, if fewer than five periods are
+        left, if the strategy earns the same in every period at some delay, or if an
+        option is out of range.
+
+    Notes
+    -----
+    All delays are compared over the same periods, so the first ``max_delay`` returns
+    are left out. ``p_value`` tests the two Sharpe ratios around the sharpest drop with
+    :func:`overfit_audit.sharpe.sharpe_difference` and is multiplied by ``max_delay``,
+    because the sharpest of so many drops was picked.
+
+    A sharp drop is a question, not a proof. An honest strategy whose edge lasts for
+    one bar shows it too. A leak that reaches several bars ahead fades slowly and may
+    not show it: test the signal function with :func:`check_truncation`.
+    """
+    if not _integer(max_delay) or max_delay < 1:
+        raise ValueError("max_delay must be a positive integer")
+    if not (np.isfinite(max_drop) and max_drop > 0.0):
+        raise ValueError("max_drop must be a finite number above 0")
+    if not 0.0 < alpha < 1.0:
+        raise ValueError("alpha must be between 0 and 1")
+
+    held, moves = _positions_and_returns(positions, returns)
+    n_obs = len(moves) - int(max_delay)
+    if n_obs < 5:
+        raise ValueError(f"need at least 5 periods after the first {max_delay}, got {n_obs}")
+    earned = [
+        np.sum(held[max_delay - delay : len(held) - delay] * moves[max_delay:], axis=1)
+        for delay in range(max_delay + 1)
+    ]
+    sharpe = []
+    for delay, series in enumerate(earned):
+        try:
+            sharpe.append(sharpe_ratio(series))
+        except ValueError as exc:
+            raise ValueError(f"no Sharpe ratio with positions {delay} bar(s) late: {exc}") from None
+
+    best = max(sharpe)
+    drops = -np.diff(sharpe)
+    delay = int(np.argmax(drops)) + 1
+    drop, drop_delay, p_value = 0.0, None, 1.0
+    if best > 0.0 and drops[delay - 1] > 0.0:
+        drop, drop_delay = float(drops[delay - 1]) / best, delay
+        test = sharpe_difference(earned[delay - 1], earned[delay])
+        p_value = min(1.0, max_delay * test.p_value)
+    return DelayScan(
+        sharpe=tuple(sharpe),
+        mean_return=tuple(float(series.mean()) for series in earned),
+        drop=drop,
+        drop_delay=drop_delay,
+        p_value=p_value,
+        sharp_drop=drop >= max_drop and p_value < alpha,
+        n_obs=n_obs,
+    )
+
+
+def _positions_and_returns(positions: Any, returns: Any) -> tuple[np.ndarray, np.ndarray]:
+    """Return both as periods x instruments with the same labels in the same order."""
+    positions = _align_benchmark(returns, positions, name="positions")
+    if isinstance(positions, pd.DataFrame) and isinstance(returns, pd.DataFrame):
+        ours, theirs = positions.columns, returns.columns
+        if not (ours.is_unique and theirs.is_unique and set(ours) == set(theirs)):
+            raise ValueError("positions and returns must have the same columns, each of them once")
+        positions = positions[theirs]
+    for name, table in (("positions", positions), ("returns", returns)):
+        index = getattr(table, "index", None)
+        if isinstance(index, (pd.DatetimeIndex, pd.PeriodIndex)):
+            if not index.is_monotonic_increasing:
+                raise ValueError(f"{name} must be in time order, oldest first")
+    held = np.asarray(positions, dtype=np.float64)
+    if np.isnan(held).any():
+        raise ValueError(
+            f"positions contains {int(np.isnan(held).sum())} missing value(s); write 0 where "
+            "nothing is held and repeat a position that stays open"
+        )
+    held, moves = as_returns_2d(held, name="positions"), as_returns_2d(returns)
+    if held.shape != moves.shape:
+        raise ValueError(
+            f"positions and returns must have the same shape, got {held.shape} and {moves.shape}"
+        )
+    return held, moves
 
 
 def _validate_inputs(data: pd.DataFrame, rtol: float, atol: float) -> None:

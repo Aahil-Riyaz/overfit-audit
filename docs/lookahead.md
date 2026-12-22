@@ -1,5 +1,7 @@
 # Lookahead and warm-up checks
 
+Three checks take a signal function, and [one](#late-positions) takes only the positions of a finished backtest.
+
 A signal function `fn(data)` takes a pandas DataFrame ordered from oldest to
 newest and returns a Series or DataFrame with the same index. The output at
 row `i` represents the information available after that row. A DataFrame
@@ -47,9 +49,72 @@ initialized on its first available row can require substantial history.
 For smoothing weight `alpha`, a difference in the initial EMA state
 decays by a factor of `(1 - alpha)^m` after `m` further observations.
 
+## Late positions
+
+> New since 0.6.0 and not in a release yet. Until then install it from GitHub:
+> `pip install "git+https://github.com/javadzareei/overfit-audit"`
+
+The checks above need the signal function. `delay_scan()` needs only the positions, so it works with the output of any
+backtester. It repeats the backtest with every position taken 0, 1, 2 and 3 bars late. A strategy that uses a price before
+it could know it looks good on time and has nothing left one bar later:
+
+```python
+import numpy as np
+import pandas as pd
+
+from overfit_audit.lookahead import delay_scan
+
+# A price that nobody can predict.
+rng = np.random.default_rng(3)
+close = pd.Series(100 * np.cumprod(1 + rng.normal(0, 0.01, 1500)))
+returns = close.pct_change().fillna(0.0)
+signal = (close > close.rolling(10).mean()).astype(float)
+
+wrong = delay_scan(signal, returns)                           # holds the bar whose close it has just used
+right = delay_scan(signal.shift(1, fill_value=0.0), returns)  # holds the next bar
+for scan in (wrong, right):
+    print([round(sharpe * 252**0.5, 2) for sharpe in scan.sharpe], "sharp drop:", scan.sharp_drop)
+# [5.53, 0.54, 0.48, 0.29] sharp drop: True
+# [0.54, 0.48, 0.29, 0.26] sharp drop: False
+```
+
+`delay_scan(positions, returns, max_delay=3, *, max_drop=0.5, alpha=0.05)`
+
+- `positions`: the share of the account held **during** each period, negative when short. It is what your backtest
+  multiplies with the returns, usually `signal.shift(1)`. If you pass the signal of a correct backtest without the shift,
+  the scan reports the leak that your backtest does not have.
+- `returns`: the returns of the instrument in the same periods, not those of the strategy. For several instruments pass
+  two tables with the same columns.
+- Missing positions are refused, because they can mean "nothing held" or "unchanged". Write 0 or repeat the last position,
+  and do not drop rows: a delay counts rows.
+- Costs are not in it. The positions are the same at every delay, so the turnover is too.
+
+`sharpe` and `mean_return` hold one value per delay, all over the same periods. `drop` is the largest loss of Sharpe ratio
+from one delay to the next, as a share of the best one in the scan, `drop_delay` is the delay at which it shows, and
+`sharp_drop` says whether it is at least `max_drop` and too large for chance.
+
+**A sharp drop is a question, not a proof.** Either the positions use a price from the bar in which they trade, or the edge
+is real and lasts for one bar. Then it needs an execution that fast, and the later delays show what a slower one is worth.
+Look at how the positions are computed, and run `check_truncation` on the signal function.
+
+**No sharp drop is not a proof either.** A centred average that looks two bars ahead loses its edge in three steps, none
+of them large enough. Look at the numbers: a Sharpe ratio that is very high on time and near 0 after a few bars deserves
+the same questions.
+
+How often the flag comes up, from 2,000 simulated strategies in each cell (daily, zero costs):
+
+| Strategy | 250 days | 1,000 days | 2,500 days |
+| --- | --- | --- | --- |
+| No edge: average crossover, one-day reversal or random positions | 0 to 3 % | 2 to 3 % | 2 to 3 % |
+| Real trend followed by an average crossover, Sharpe ratio 1.2 a year | 2 % | 2 % | 0 % |
+| Real one-day reversal, Sharpe ratio 1.9 a year | 13 % | 52 % | 92 % |
+| Average crossover that uses the close of its own bar, Sharpe ratio 1.0 a year | 26 % | 89 % | 99 % |
+
+A drop of half the Sharpe ratio alone, without the p-value, would come up in 22 to 81 % of the strategies without an edge.
+
 ## Reading the report
 
-For finite numeric values, a comparison passes when
+This section is about the three checks of a signal function. For finite numeric values, a comparison passes when
 `abs(other - full) <= atol + rtol * abs(full)`. Two missing values match.
 Other signal values are compared for equality.
 

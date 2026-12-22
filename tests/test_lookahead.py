@@ -10,7 +10,9 @@ from overfit_audit.lookahead import (
     check_future_perturbation,
     check_truncation,
     check_warmup,
+    delay_scan,
 )
+from overfit_audit.sharpe import sharpe_difference, sharpe_ratio
 
 
 @pytest.fixture
@@ -268,3 +270,128 @@ def test_warmup_limits_starts_and_deduplicates_explicit_positions(data):
     assert check_warmup(_next_close, data, last=100, n_starts=5).n_compared == 100
     with pytest.raises(ValueError, match="n_starts"):
         check_warmup(_next_close, data, n_starts=0)
+
+
+def _market(seed: int, n_obs: int = 1500) -> tuple[pd.Series, pd.Series]:
+    rng = np.random.default_rng(seed)
+    dates = pd.date_range("2020-01-01", periods=n_obs)
+    close = pd.Series(100 * np.cumprod(1 + rng.normal(0, 0.01, n_obs)), index=dates)
+    return close, close.pct_change().fillna(0.0)
+
+
+def test_delay_scan_matches_shifted_positions() -> None:
+    _, returns = _market(1, 200)
+    positions = pd.Series(np.random.default_rng(2).normal(size=200), index=returns.index)
+    scan = delay_scan(positions, returns, max_delay=2)
+    runs = [(positions.shift(delay) * returns).iloc[2:] for delay in range(3)]
+    assert scan.n_obs == 198
+    assert scan.mean_return == pytest.approx([run.mean() for run in runs], rel=1e-12)
+    assert scan.sharpe == pytest.approx([sharpe_ratio(run) for run in runs], rel=1e-12)
+    losses = [scan.sharpe[0] - scan.sharpe[1], scan.sharpe[1] - scan.sharpe[2]]
+    worst = int(np.argmax(losses))
+    assert scan.drop_delay == worst + 1
+    assert scan.drop == pytest.approx(losses[worst] / max(scan.sharpe))
+    single = sharpe_difference(runs[worst], runs[worst + 1]).p_value
+    assert scan.p_value == pytest.approx(min(1.0, 2 * single))
+    assert json.loads(json.dumps(scan.to_dict()))["sharpe"] == list(scan.sharpe)
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_delay_scan_finds_a_position_that_knows_its_own_bar(seed: int) -> None:
+    close, returns = _market(seed)
+    signal = (close > close.rolling(10).mean()).astype(float)
+    leaking = delay_scan(signal, returns)
+    assert leaking.sharp_drop
+    assert leaking.drop_delay == 1
+    assert leaking.drop > 0.8
+    # The same rule, traded one bar after its signal, has no edge and no sharp drop.
+    assert not delay_scan(signal.shift(1, fill_value=0.0), returns).sharp_drop
+
+
+def test_delay_scan_finds_a_position_that_is_one_bar_early() -> None:
+    _, returns = _market(7)
+    scan = delay_scan(np.sign(returns.shift(-1, fill_value=0.0)), returns)
+    assert scan.sharp_drop
+    assert scan.drop_delay == 2
+
+
+def test_delay_scan_lets_a_slow_edge_fade() -> None:
+    rng = np.random.default_rng(11)
+    regime = np.repeat(rng.choice([-1.0, 1.0], size=50), 40)
+    returns = 0.003 * regime + rng.normal(0, 0.01, regime.size)
+    average = pd.Series(returns).rolling(10).mean()
+    scan = delay_scan(np.sign(average).shift(1).fillna(0.0), returns)
+    assert 0.0 < scan.drop < 0.3
+    assert not scan.sharp_drop
+    assert scan.sharpe[0] > scan.sharpe[3] > 0.0
+
+
+def test_delay_scan_threshold_and_level() -> None:
+    close, returns = _market(3)
+    signal = (close > close.rolling(10).mean()).astype(float)
+    scan = delay_scan(signal, returns)
+    assert not delay_scan(signal, returns, max_drop=scan.drop + 0.01).sharp_drop
+    assert delay_scan(signal, returns, max_drop=scan.drop).sharp_drop
+    assert not delay_scan(signal, returns, alpha=scan.p_value).sharp_drop
+
+
+def test_delay_scan_without_a_drop() -> None:
+    _, returns = _market(5)
+    held = delay_scan(np.ones(len(returns)), returns)
+    assert len(set(held.sharpe)) == 1
+    lost = delay_scan(-np.sign(returns), returns)
+    assert lost.sharpe[0] < 0.0
+    for scan in (held, delay_scan(np.ones(200), -np.abs(returns[:200]))):
+        assert (scan.drop, scan.drop_delay, scan.p_value) == (0.0, None, 1.0)
+        assert not scan.sharp_drop
+
+
+def test_delay_scan_with_several_instruments() -> None:
+    rng = np.random.default_rng(6)
+    dates = pd.date_range("2024-01-01", periods=120)
+    returns = pd.DataFrame(rng.normal(0, 0.01, (120, 3)), index=dates, columns=["a", "b", "c"])
+    positions = pd.DataFrame(rng.normal(size=(120, 3)), index=dates, columns=["a", "b", "c"])
+    scan = delay_scan(positions, returns)
+    late = (positions.shift(1) * returns).sum(axis=1).iloc[3:]
+    assert scan.sharpe[1] == pytest.approx(sharpe_ratio(late), rel=1e-12)
+    assert delay_scan(positions.iloc[::-1][["c", "a", "b"]], returns) == scan
+    assert delay_scan(positions.to_numpy(), returns.to_numpy()) == scan
+    with pytest.raises(ValueError, match="same columns"):
+        delay_scan(positions.rename(columns={"a": "d"}), returns)
+    with pytest.raises(ValueError, match="same shape"):
+        delay_scan(positions["a"], returns)
+
+
+def test_delay_scan_refuses_gaps_and_disorder() -> None:
+    close, returns = _market(8, 60)
+    signal = np.sign(close - close.rolling(5).mean())
+    with pytest.raises(ValueError, match=r"positions contains 4 missing value.* write 0 where"):
+        delay_scan(signal, returns)
+    signal = signal.fillna(0.0)
+    assert delay_scan(signal.iloc[::-1], returns) == delay_scan(signal, returns)
+    with pytest.raises(ValueError, match="1 return period.* have no positions"):
+        delay_scan(signal.drop(signal.index[30]), returns)
+    with pytest.raises(ValueError, match="time order, oldest first"):
+        delay_scan(signal, returns.iloc[::-1])
+    with pytest.raises(ValueError, match="time order, oldest first"):
+        delay_scan(signal.iloc[::-1], returns.to_numpy()[::-1])
+    with pytest.raises(ValueError, match="returns contains 1 NaN"):
+        delay_scan(signal, close.pct_change())
+
+
+def test_delay_scan_refuses_invalid_options() -> None:
+    _, returns = _market(9, 60)
+    signal = np.sign(returns)
+    for max_delay in (0, -1, 1.0, True):
+        with pytest.raises(ValueError, match="max_delay must be a positive integer"):
+            delay_scan(signal, returns, max_delay=max_delay)
+    for max_drop in (0.0, -0.1, np.nan, np.inf):
+        with pytest.raises(ValueError, match="max_drop must be"):
+            delay_scan(signal, returns, max_drop=max_drop)
+    for alpha in (0.0, 1.0, np.nan):
+        with pytest.raises(ValueError, match="alpha must be"):
+            delay_scan(signal, returns, alpha=alpha)
+    with pytest.raises(ValueError, match="need at least 5 periods after the first 56, got 4"):
+        delay_scan(signal, returns, max_delay=56)
+    with pytest.raises(ValueError, match=r"no Sharpe ratio with positions 0 bar\(s\) late"):
+        delay_scan(np.zeros(60), returns)
