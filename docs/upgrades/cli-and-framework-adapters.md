@@ -1,6 +1,6 @@
 # Upgrade plan: a command line, a CI gate, and adapters for backtesting.py and vectorbt
 
-Status: planned, help wanted. Tracks issues #39 (command line) and #5 (adapters). This plan joins them
+Status: A1 and A2 are done, the rest is open and help is wanted. Tracks issues #39 (command line) and #5 (adapters). This plan joins them
 because together they let someone audit a parameter search without writing any Python.
 
 ## Why
@@ -44,6 +44,19 @@ report = audit(trials)
 - The CLI never says a strategy "has an edge". A pass means only that the chosen thresholds were met.
 
 ## Part A: the command line (issue #39)
+
+**What was built (A1 and A2), and where it differs from the plan below.** The reasons are in #115; the guide is
+[docs/command-line.md](../command-line.md).
+
+- The default output is `AuditReport.explain()`, plain words with the limits. The Markdown table needs `--markdown`.
+- `overfit-audit example FILE` writes a made-up file for a first run.
+- The reader lives in `src/overfit_audit/_table.py`. It refuses numbers that look like account values unless
+  `--values` says what they are, and asks for `--n-trials` when the file has one column.
+- `--sr-variance V` or `--sr-variance no-skill` covers a file that does not hold every variant.
+- `--selected` always takes a name, so `--selected-position` is not needed.
+- Not built: Parquet input and `--benchmark`. Both are welcome.
+
+A3 still applies: the gate should use the bars in `src/overfit_audit/_explain.py`, so that the text and the exit code agree.
 
 ### A1. Entry point
 

@@ -85,6 +85,24 @@ For development, from a clone of this repository:
 pip install -e ".[dev]"     # adds pytest, arch (reference tests only), ruff, mypy
 ```
 
+## Command line
+
+Audit a CSV file without writing Python: one row per period, one column per variant you tried.
+
+```console
+$ overfit-audit example trials.csv    # writes made-up returns of 40 rules without any skill
+$ overfit-audit audit trials.csv      # then the same with your own file
+```
+
+The answer comes in plain words: how good the best of that many lucky tries would look, how yours compares, which
+checks it meets, and what they cannot tell. If you kept only the winner, add how many variants you tried
+(`--n-trials 50 --sr-variance no-skill`). If you have account values instead of returns, add `--values equity`.
+[docs/command-line.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/command-line.md) takes you
+through it in five minutes. The command is new and not in release 0.5.0; until the next one, install it with
+`pip install git+https://github.com/javadzareei/overfit-audit`.
+
+A result that meets every bar does not predict or guarantee future performance.
+
 ## Use from Claude Code
 
 Install this repository as a Claude Code plugin:

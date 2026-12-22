@@ -39,6 +39,7 @@ import numpy as np
 import pandas as pd
 from numpy.typing import ArrayLike
 
+from overfit_audit._explain import explain
 from overfit_audit._json import _json_float
 from overfit_audit._resample import as_rng
 from overfit_audit._validation import as_returns_2d
@@ -345,6 +346,30 @@ class AuditReport:
             "notes": list(self.notes),
             "small_sample_warning": self.small_sample_warning,
         }
+
+    def explain(self, *, periods_per_year: float | None = None) -> str:
+        """Explain the result in plain words, with its limits.
+
+        The text starts with one of four results: "this could be luck" (the
+        primary DSR is below 0.95), "the checks disagree" (it is not, but PBO is
+        at least 50 % or the consistent SPA p-value at least 0.05), "luck in the
+        search is an unlikely explanation" (every bar is met) or "too little data
+        to judge" (``small_sample_warning`` is set). PBO, SPA and StepM are left
+        out when ``n_trials`` exceeds the supplied columns, because they did not
+        see the whole search.
+
+        Parameters
+        ----------
+        periods_per_year : float, optional
+            Also show Sharpe ratios multiplied by the square root of this number,
+            for example 252 for daily returns of a stock strategy.
+
+        Returns
+        -------
+        str
+            Plain text, at most 88 characters wide unless names are long.
+        """
+        return explain(self, periods_per_year=periods_per_year)
 
     def to_markdown(self) -> str:
         """Render the audit report as one Markdown table plus plain-language notes.
