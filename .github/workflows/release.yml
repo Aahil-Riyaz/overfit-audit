@@ -79,6 +79,7 @@ jobs:
           python -m venv /tmp/wheel-env
           /tmp/wheel-env/bin/pip install --require-hashes --only-binary=":all:" -r .github/requirements-release-test.txt
           /tmp/wheel-env/bin/pip install --no-deps --no-index dist/*.whl
+          /tmp/wheel-env/bin/pip check
           cd /tmp
           /tmp/wheel-env/bin/python -c "import overfit_audit, sys; assert overfit_audit.__file__.startswith(sys.prefix), overfit_audit.__file__"
           /tmp/wheel-env/bin/python -m pytest -q -p no:cacheprovider "${GITHUB_WORKSPACE}/tests"
