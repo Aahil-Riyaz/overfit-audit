@@ -117,7 +117,7 @@ Large files take time: 1,000 variants with 1,250 rows took about a minute on one
 the bootstrap, so `--n-boot 500` helps for a first look. Use the default for the final answer.
 
 `-` as the file name reads standard input. The exit code is 0 when the audit ran, whatever it found, and 2 when
-nothing was audited.
+nothing was audited. If a reader such as `head` closes the output pipe early, the command exits quietly with code 0.
 
 ## What the command changes in your file's numbers
 
