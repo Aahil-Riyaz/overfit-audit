@@ -28,6 +28,7 @@ Maintainer: [@javadzareei](https://github.com/javadzareei)
   - [#73](https://github.com/javadzareei/overfit-audit/pull/73) Add Benjamini-Hochberg adjustment for trial p-values
 - [@LetMeSleep8h](https://github.com/LetMeSleep8h)
   - [#59](https://github.com/javadzareei/overfit-audit/pull/59) Use the same JSON representation for non-finite report and lookahead values
+  - [#57](https://github.com/javadzareei/overfit-audit/pull/57) Report unknown daily return time zones as ValueError
 - [@bytevion-com](https://github.com/bytevion-com)
   - [#61](https://github.com/javadzareei/overfit-audit/pull/61) Report rows excluded from the PBO estimate in Markdown
 - [@atom2558](https://github.com/atom2558)
@@ -50,3 +51,11 @@ Maintainer: [@javadzareei](https://github.com/javadzareei)
   - [#94](https://github.com/javadzareei/overfit-audit/pull/94) Accept targets and groups when counting time-series splits
 - [@aliang5204](https://github.com/aliang5204)
   - [#58](https://github.com/javadzareei/overfit-audit/pull/58) Document StepM critical value order
+- [@olaf6630](https://github.com/olaf6630)
+  - [#112](https://github.com/javadzareei/overfit-audit/pull/112) ci: run ruff check and verify main ancestry in release workflow
+- [@mdabydeen](https://github.com/mdabydeen)
+  - [#106](https://github.com/javadzareei/overfit-audit/pull/106) Document PBO tied-rank conventions with a worked example
+- [@Anakintano](https://github.com/Anakintano)
+  - [#105](https://github.com/javadzareei/overfit-audit/pull/105) Document auditing probabilistic forecasts with an offline example
+- [@NANA-YMS](https://github.com/NANA-YMS)
+  - [#96](https://github.com/javadzareei/overfit-audit/pull/96) Warn when StepM uses few bootstrap draws

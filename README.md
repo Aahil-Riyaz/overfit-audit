@@ -10,7 +10,7 @@
 `overfit-audit` answers that with the standard statistics from the backtest-overfitting literature
 (deflated Sharpe ratio, probability of backtest overfitting, White's Reality Check, Hansen's SPA,
 Romano-Wolf StepM), plus checks for look-ahead leaks and purged walk-forward splits. It needs only
-numpy, scipy and pandas. Status: alpha (`0.5.0`).
+numpy, scipy and pandas. Status: alpha (`0.6.0`).
 
 ```bash
 pip install overfit-audit
@@ -55,8 +55,8 @@ print(audit(returns).to_markdown())
 ```
 
 The numbers have to be **returns**, not account values: equity curves make the main checks look like a triumph,
-even on noise. Convert them first with `returns = equity.pct_change().iloc[1:]`. `audit()` refuses numbers that
-look like account values, but release 0.5.0 does not notice them yet. [How to read the numbers](https://github.com/javadzareei/overfit-audit#how-to-read-the-numbers) explains the
+even on noise. Convert them first with `returns = equity.pct_change().iloc[1:]`. Since 0.6.0 `audit()`
+refuses numbers that look like account values. [How to read the numbers](https://github.com/javadzareei/overfit-audit#how-to-read-the-numbers) explains the
 report. A good result does not predict or guarantee future performance.
 
 ### Who it is for
@@ -114,8 +114,7 @@ The answer comes in plain words: how good the best of that many lucky tries woul
 checks it meets, and what they cannot tell. If you kept only the winner, add how many variants you tried
 (`--n-trials 50 --sr-variance no-skill`). If you have account values instead of returns, add `--values equity`.
 [docs/command-line.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/command-line.md) takes you
-through it in five minutes. The command is new and not in release 0.5.0; until the next one, install it with
-`pip install git+https://github.com/javadzareei/overfit-audit`.
+through it in five minutes. The command is new in 0.6.0.
 
 A result that meets every bar does not predict or guarantee future performance.
 
