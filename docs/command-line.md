@@ -111,6 +111,7 @@ The text then shows each check with the usual bar and explains it. The bars are 
 | `--n-boot N`, `--pbo-blocks N`, `--seed N` | As in [`audit()`](report.md) |
 | `--markdown` | The table with all numbers |
 | `--json` | Every result, the same as `AuditReport.to_dict()` |
+| `--strict` | End with PASS or FAIL and exit code 0 or 1, see [the next section](#pass-or-fail-for-scripts-and-ci) |
 
 Large files take time: 1,000 variants with 1,250 rows took about a minute on one processor. Most of it goes into
 the bootstrap, so `--n-boot 500` helps for a first look. Below 1,000 draws the output says
@@ -118,6 +119,46 @@ that the StepM result is noisy. Use the default for the final answer.
 
 `-` as the file name reads standard input. The exit code is 0 when the audit ran, whatever it found, and 2 when
 nothing was audited. If a reader such as `head` closes the output pipe early, the command exits quietly with code 0.
+
+## Pass or fail for scripts and CI
+
+> `--strict` needs a version after 0.6.0. Older ones stop with `unrecognized arguments: --strict`.
+
+With `--strict` the last line, on standard error, is the result, and the exit code follows it:
+
+```console
+$ overfit-audit audit trials.csv --strict
+...
+overfit-audit: FAIL: DSR 0.55 is below 0.95; PBO 0.780 is not below 0.5; SPA p-value 0.3675 is not below 0.05
+$ echo $?
+1
+```
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | The audit ran. With `--strict`: every bar was met |
+| 1 | `--strict`, and at least one bar was missed |
+| 2 | Nothing was audited: a wrong option, or a file that cannot be read or used |
+
+The bars are those of the text above, and you can move them:
+
+| Option | Fails when | Default |
+| --- | --- | --- |
+| `--min-dsr X` | the DSR is below X | 0.95 |
+| `--max-pbo X` | the PBO is X or more | 0.5 |
+| `--max-spa-p X` | the SPA p-value is X or more | 0.05 |
+| `--max-rc-p X` | the p-value of White's Reality Check is X or more | not checked |
+| `--allow-skipped-pbo` | | A PBO that was skipped for lack of rows fails |
+| `--allow-small-sample` | | Fewer than 30 rows fail |
+
+When the file does not hold every variant you tried, only the DSR decides, because the other checks would look better
+than they should. Asking for one of them by name is then an error. The text keeps the usual bars also when you
+move them. `--json` adds `"gate": {"strict": true, "passed": false, "reasons": [...]}`.
+
+PASS means that the bars were met. It does not say that a strategy will make money. And if you change the strategy
+until the check passes, every attempt is one more try: count it in `--n-trials`.
+
+[report.md](report.md#run-the-audit-in-ci) has an example for GitHub Actions.
 
 ## What the command changes in your file's numbers
 

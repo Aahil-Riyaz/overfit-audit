@@ -1,6 +1,6 @@
 # Upgrade plan: a command line, a CI gate, and adapters for backtesting.py and vectorbt
 
-Status: A1 and A2 are done, the rest is open and help is wanted. Tracks issues #39 (command line) and #5 (adapters). This plan joins them
+Status: part A (the command line and the gate) is done except for Parquet input and `--benchmark`; part B is open and help is wanted. Tracks issues #39 (command line) and #5 (adapters). This plan joins them
 because together they let someone audit a parameter search without writing any Python.
 
 ## Why
@@ -56,7 +56,13 @@ report = audit(trials)
 - `--selected` always takes a name, so `--selected-position` is not needed.
 - Not built: Parquet input and `--benchmark`. Both are welcome.
 
-A3 still applies: the gate should use the bars in `src/overfit_audit/_explain.py`, so that the text and the exit code agree.
+**A3 to A5 are built too**, in `src/overfit_audit/_gate.py`. The gate uses the bars in `src/overfit_audit/_explain.py`, so
+the text and the exit code agree. That leads to these differences:
+
+- `--max-spa-p` is on, at 0.05, because the text counts SPA as well. `--max-rc-p` is off, as planned.
+- PBO and the p-values have to be below their bar; meeting it exactly is a miss.
+- With variants missing from the file only the DSR decides, and asking for another bar by name ends with exit code 2.
+- An option of the gate without `--strict` ends with exit code 2, so nobody believes in a gate that is off.
 
 ### A1. Entry point
 

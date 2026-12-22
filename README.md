@@ -116,6 +116,11 @@ checks it meets, and what they cannot tell. If you kept only the winner, add how
 [docs/command-line.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/command-line.md) takes you
 through it in five minutes. The command is new in 0.6.0.
 
+For scripts and CI, `overfit-audit audit trials.csv --strict` ends with PASS or FAIL and exit code 0 or 1, so a job can
+stop when the best result looks like luck (needs a version after 0.6.0). The
+[guide](https://github.com/javadzareei/overfit-audit/blob/main/docs/command-line.md#pass-or-fail-for-scripts-and-ci)
+lists the bars and the exit codes.
+
 A result that meets every bar does not predict or guarantee future performance.
 
 ## Use from Claude Code
