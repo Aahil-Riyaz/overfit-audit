@@ -19,16 +19,8 @@ pip install overfit-audit
 ### 30-second example
 
 Search 200 moving-average crossover rules on a **pure random walk** (there is no edge to find), keep the
-best one, and audit the search ([full script](https://github.com/javadzareei/overfit-audit/blob/main/examples/quickstart.py)):
-
-```python
-# Excerpt: `trials` holds the 200 return series built in the full script.
-report = audit(pd.DataFrame(trials), n_boot=2000, pbo_blocks=16, seed=0)
-print(report.to_markdown())
-```
-
-To run it yourself, copy the Quick start code further down or
-download the full script.
+best one, and audit the search. The code is under [Quick start](https://github.com/javadzareei/overfit-audit#quick-start) and in
+[examples/quickstart.py](https://github.com/javadzareei/overfit-audit/blob/main/examples/quickstart.py).
 
 The best rule looks decent on its own (per-period Sharpe 0.0405, about 0.64 annualised). The audit says
 it is luck:
@@ -40,8 +32,28 @@ it is luck:
 | Reality Check p-value | 0.49 | no evidence any rule beats the benchmark |
 | StepM survivors | 0 | no rule survives the multiple-testing correction |
 
-Run the same audit on your own `T x N` table of strategy returns (rows are periods, columns are the
-variants you tried).
+### Your own backtest
+
+Save a CSV file with one row per period and one column for every variant you tried, also the bad ones:
+
+```text
+date,fast5_slow50,fast5_slow100,fast10_slow50
+2024-01-02,0.0041,0.0000,-0.0012
+2024-01-03,-0.0020,0.0035,0.0007
+```
+
+```python
+import pandas as pd
+from overfit_audit import audit
+
+returns = pd.read_csv("trials.csv", index_col=0)  # index_col=0: the first column holds the dates
+print(audit(returns).to_markdown())
+```
+
+The numbers have to be **returns**, not account values. `audit()` does not notice the difference, and equity
+curves make the main checks look like a triumph. Convert them first with
+`returns = equity.pct_change().iloc[1:]`. [How to read the numbers](https://github.com/javadzareei/overfit-audit#how-to-read-the-numbers) explains the
+report. A good result does not predict or guarantee future performance.
 
 ### Who it is for
 
