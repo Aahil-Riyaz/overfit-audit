@@ -16,7 +16,7 @@ import warnings
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
@@ -29,6 +29,7 @@ _INDEX_NAMES = frozenset(
     {"", "date", "datetime", "day", "index", "month", "period", "time", "timestamp", "year"}
 )
 _DATE_LIKE = re.compile(r"\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}")
+_YEAR_FIRST = r"\s*\d{4}"
 
 
 @dataclass(frozen=True)
@@ -103,19 +104,30 @@ def _first_rows(text: str, delimiter: str) -> tuple[list[str], list[str]]:
     return labels, row
 
 
+def _holds_values(row: list[str]) -> bool:
+    """Say whether every field after the first is a number, a percentage, a date or empty."""
+    if any(";" in cell or "\t" in cell for cell in row):
+        return False
+    cells = [cell.strip().rstrip("% ") for cell in row[1:]]
+    return all(not cell or _is_number(cell, ",") or _DATE_LIKE.match(cell) for cell in cells)
+
+
 def _find_delimiter(text: str) -> str:
     """Find the delimiter that splits the names and the first row into equally many fields.
 
-    Counting characters is not enough: a quoted name such as ``"ma(5,10)"`` and a
-    decimal comma both hold commas that separate nothing.
+    Counting characters is not enough: names such as ``ma(5,10)`` and decimal
+    commas hold commas that separate nothing. When several delimiters fit, those
+    that leave readable values in the first row go first.
     """
-    counts = {}
+    counts, clean = {}, set()
     for delimiter in ",;\t":
         labels, row = _first_rows(text, delimiter)
         counts[delimiter] = (len(labels), len(row))
+        if _holds_values(row):
+            clean.add(delimiter)
     fitting = {d: names for d, (names, values) in counts.items() if names == values > 1}
     if fitting:
-        return max(fitting, key=lambda d: fitting[d])
+        return max(fitting, key=lambda d: (d in clean, fitting[d]))
     if all(names == 1 for names, _ in counts.values()) and counts[","][1] > 1:
         return ";"  # one column of numbers with decimal commas
     return max(counts, key=lambda d: counts[d][0])
@@ -141,12 +153,24 @@ def _parse(text: str) -> tuple[pd.DataFrame, str]:
 
 
 def _as_dates(column: pd.Series) -> pd.Series | None:
-    """Parse a text column as dates, or return None when it does not hold dates."""
+    """Parse a text column as dates, or return None when it does not hold dates.
+
+    ``03/04/2024`` can mean two days, so the reading that puts the rows in order is
+    taken. A date that starts with the year has one reading only: trying the other
+    one could make unsorted rows look sorted. In a file that starts in May, pandas
+    takes "May" for a full month name and then does not know "Jun", hence ``mixed``.
+    """
+    texts = column.astype(str)
+    readings: list[dict[str, Any]] = [{}]
+    if not texts.str.match(_YEAR_FIRST).any():
+        readings.append({"dayfirst": True})
+    if texts.str.contains(r"\bmay\b", case=False).any():
+        readings.append({"format": "mixed"})
     best: pd.Series | None = None
-    for dayfirst in (False, True):
+    for reading in readings:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            dates = pd.to_datetime(column, errors="coerce", utc=True, dayfirst=dayfirst)
+            dates = pd.to_datetime(column, errors="coerce", utc=True, **reading)
         if dates.notna().all() and (
             dates.is_monotonic_increasing or dates.is_monotonic_decreasing
         ):
