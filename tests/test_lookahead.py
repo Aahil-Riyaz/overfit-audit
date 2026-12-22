@@ -4,6 +4,7 @@ from dataclasses import FrozenInstanceError
 import numpy as np
 import pandas as pd
 import pytest
+from scipy import stats
 
 from overfit_audit.lookahead import (
     Failure,
@@ -291,8 +292,8 @@ def test_delay_scan_matches_shifted_positions() -> None:
     worst = int(np.argmax(losses))
     assert scan.drop_delay == worst + 1
     assert scan.drop == pytest.approx(losses[worst] / max(scan.sharpe))
-    single = sharpe_difference(runs[worst], runs[worst + 1]).p_value
-    assert scan.p_value == pytest.approx(min(1.0, 2 * single))
+    statistic = sharpe_difference(runs[worst], runs[worst + 1]).statistic
+    assert scan.p_value == pytest.approx(min(1.0, 2 * 2 * stats.t.sf(statistic, 197)))
     assert json.loads(json.dumps(scan.to_dict()))["sharpe"] == list(scan.sharpe)
 
 
@@ -346,6 +347,27 @@ def test_delay_scan_without_a_drop() -> None:
         assert not scan.sharp_drop
 
 
+def test_delay_scan_does_not_judge_a_strategy_that_only_loses() -> None:
+    rng = np.random.default_rng(12)
+    # Short with a changing size in a market that rises.
+    scan = delay_scan(-rng.uniform(0.2, 2.0, 300), rng.normal(0.003, 0.01, 300))
+    assert max(scan.sharpe) < 0.0
+    assert min(np.diff(scan.sharpe)) < 0.0
+    assert (scan.drop, scan.drop_delay, scan.p_value) == (0.0, None, 1.0)
+
+
+def test_delay_scan_does_not_trust_a_few_trades() -> None:
+    rng = np.random.default_rng(13)
+    flagged = 0
+    for _ in range(300):
+        returns = rng.normal(0, 0.01, 500)
+        positions = np.zeros(500)
+        positions[rng.choice(490, 4, replace=False) + 4] = rng.choice([-1.0, 1.0], 4)
+        flagged += delay_scan(positions, returns).sharp_drop
+    # The normal distribution would flag about one in six of these strategies without an edge.
+    assert flagged < 0.05 * 300
+
+
 def test_delay_scan_with_several_instruments() -> None:
     rng = np.random.default_rng(6)
     dates = pd.date_range("2024-01-01", periods=120)
@@ -377,6 +399,26 @@ def test_delay_scan_refuses_gaps_and_disorder() -> None:
         delay_scan(signal.iloc[::-1], returns.to_numpy()[::-1])
     with pytest.raises(ValueError, match="returns contains 1 NaN"):
         delay_scan(signal, close.pct_change())
+
+
+@pytest.mark.parametrize("labels", ["text", "numbers"])
+def test_delay_scan_refuses_newest_first_without_dates(labels: str) -> None:
+    _, returns = _market(8, 60)
+    index = returns.index.strftime("%Y-%m-%d") if labels == "text" else pd.RangeIndex(60)
+    returns = returns.set_axis(index)
+    positions = np.sign(returns)
+    assert delay_scan(positions, returns).sharp_drop
+    with pytest.raises(ValueError, match="time order, oldest first"):
+        delay_scan(positions.iloc[::-1], returns.iloc[::-1])
+
+
+def test_delay_scan_refuses_long_tables() -> None:
+    _, returns = _market(8, 60)
+    wide = pd.DataFrame({"a": returns, "b": -returns})
+    long = wide.stack()
+    for table in (long, long.droplevel(1)):
+        with pytest.raises(ValueError, match="one row per period, with a column for each"):
+            delay_scan(np.sign(table), table)
 
 
 def test_delay_scan_refuses_invalid_options() -> None:

@@ -85,32 +85,37 @@ for scan in (wrong, right):
   the scan reports the leak that your backtest does not have.
 - `returns`: the returns of the instrument in the same periods, not those of the strategy. For several instruments pass
   two tables with the same columns.
+- One row per period, the oldest first. An index that runs from new to old, repeated labels and long tables with dates and
+  instruments in the index are refused. Text dates such as `03/01/2024` do not show their order, so check that yourself.
 - Missing positions are refused, because they can mean "nothing held" or "unchanged". Write 0 or repeat the last position,
   and do not drop rows: a delay counts rows.
 - Costs are not in it. The positions are the same at every delay, so the turnover is too.
 
 `sharpe` and `mean_return` hold one value per delay, all over the same periods. `drop` is the largest loss of Sharpe ratio
 from one delay to the next, as a share of the best one in the scan, `drop_delay` is the delay at which it shows, and
-`sharp_drop` says whether it is at least `max_drop` and too large for chance.
+`sharp_drop` says whether it is at least `max_drop` and too large for chance. A few trades in a long sample count as a few
+trades: with three days in the market hardly any drop is too large for chance.
 
 **A sharp drop is a question, not a proof.** Either the positions use a price from the bar in which they trade, or the edge
 is real and lasts for one bar. Then it needs an execution that fast, and the later delays show what a slower one is worth.
 Look at how the positions are computed, and run `check_truncation` on the signal function.
 
-**No sharp drop is not a proof either.** A centred average that looks two bars ahead loses its edge in three steps, none
-of them large enough. Look at the numbers: a Sharpe ratio that is very high on time and near 0 after a few bars deserves
-the same questions.
+**No sharp drop is not a proof either.** In the market of the example, a rule that is long while the centred 5-bar average
+is above the 20-bar average, and short otherwise, looks two bars ahead. Its Sharpe ratios are 3.13, 1.90, 0.86 and -0.03,
+and no single step is large enough. Look at the numbers: a Sharpe ratio that is very high on time and near 0 after a few
+bars deserves the same questions.
 
 How often the flag comes up, from 2,000 simulated strategies in each cell (daily, zero costs):
 
 | Strategy | 250 days | 1,000 days | 2,500 days |
 | --- | --- | --- | --- |
-| No edge: average crossover, one-day reversal or random positions | 0 to 3 % | 2 to 3 % | 2 to 3 % |
+| No edge: average crossover, one-day reversal or random positions | 0 to 3 % | 1 to 3 % | 2 to 3 % |
+| No edge: 3, 8, 20 or 50 trades of one day | 0 to 4 % | 0 to 3 % | 0 to 4 % |
 | Real trend followed by an average crossover, Sharpe ratio 1.2 a year | 2 % | 2 % | 0 % |
-| Real one-day reversal, Sharpe ratio 1.9 a year | 13 % | 52 % | 92 % |
-| Average crossover that uses the close of its own bar, Sharpe ratio 1.0 a year | 26 % | 89 % | 99 % |
+| Real one-day reversal, Sharpe ratio 1.9 a year | 12 % | 53 % | 94 % |
+| Average crossover that uses the close of its own bar, Sharpe ratio 1.0 a year | 25 % | 90 % | 99 % |
 
-A drop of half the Sharpe ratio alone, without the p-value, would come up in 22 to 81 % of the strategies without an edge.
+A drop of half the Sharpe ratio alone, without the p-value, would come up in 22 to 82 % of the strategies without an edge.
 
 ## Reading the report
 

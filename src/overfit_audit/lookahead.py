@@ -11,6 +11,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 from pandas.api.types import is_bool_dtype, is_complex_dtype, is_integer_dtype, is_numeric_dtype
+from scipy import special
 
 from overfit_audit._json import _json_float
 from overfit_audit._resample import as_rng
@@ -359,10 +360,10 @@ def delay_scan(
     Parameters
     ----------
     positions : array-like, pandas.Series or pandas.DataFrame
-        Share of the account held **during** each period, negative when short, oldest
-        first: what your backtest multiplies with the returns, usually
-        ``signal.shift(1)``. A table has one column per instrument. Write 0 where
-        nothing is held; missing values are refused.
+        Share of the account held **during** each period, negative when short: what your
+        backtest multiplies with the returns, usually ``signal.shift(1)``. One row per
+        period, oldest first, and one column per instrument. Write 0 where nothing is
+        held; missing values are refused.
     returns : array-like, pandas.Series or pandas.DataFrame
         Return of the instrument in the same periods, not of the strategy, with the
         same columns as ``positions``. Two pandas inputs are aligned by index, and
@@ -383,16 +384,19 @@ def delay_scan(
     Raises
     ------
     ValueError
-        If the inputs are invalid or do not match, if fewer than five periods are
-        left, if the strategy earns the same in every period at some delay, or if an
-        option is out of range.
+        If the inputs are invalid or do not match, if an index has repeated labels, more
+        than one level or the newest period first, if fewer than five periods are left, if
+        the strategy earns the same in every period at some delay, or if an option is out
+        of range.
 
     Notes
     -----
     All delays are compared over the same periods, so the first ``max_delay`` returns
     are left out. ``p_value`` tests the two Sharpe ratios around the sharpest drop with
     :func:`overfit_audit.sharpe.sharpe_difference` and is multiplied by ``max_delay``,
-    because the sharpest of so many drops was picked.
+    because the sharpest of so many drops was picked. It comes from Student's t
+    distribution, with the number of periods in the market minus 1 as degrees of freedom,
+    because a few trades in a long sample say no more than a few trades.
 
     A sharp drop is a question, not a proof. An honest strategy whose edge lasts for
     one bar shows it too. A leak that reaches several bars ahead fades slowly and may
@@ -427,7 +431,9 @@ def delay_scan(
     if best > 0.0 and drops[delay - 1] > 0.0:
         drop, drop_delay = float(drops[delay - 1]) / best, delay
         test = sharpe_difference(earned[delay - 1], earned[delay])
-        p_value = min(1.0, max_delay * test.p_value)
+        in_market = min(np.count_nonzero(earned[delay - 1]), np.count_nonzero(earned[delay]))
+        tail = special.stdtr(max(in_market - 1, 1), -abs(test.statistic))
+        p_value = min(1.0, max_delay * 2.0 * float(tail))
     return DelayScan(
         sharpe=tuple(sharpe),
         mean_return=tuple(float(series.mean()) for series in earned),
@@ -448,10 +454,18 @@ def _positions_and_returns(positions: Any, returns: Any) -> tuple[np.ndarray, np
             raise ValueError("positions and returns must have the same columns, each of them once")
         positions = positions[theirs]
     for name, table in (("positions", positions), ("returns", returns)):
-        index = getattr(table, "index", None)
-        if isinstance(index, (pd.DatetimeIndex, pd.PeriodIndex)):
-            if not index.is_monotonic_increasing:
-                raise ValueError(f"{name} must be in time order, oldest first")
+        if not isinstance(table, (pd.Series, pd.DataFrame)):
+            continue
+        index = table.index
+        if isinstance(index, pd.MultiIndex) or not index.is_unique:
+            raise ValueError(
+                f"{name} must have one row per period, with a column for each instrument; "
+                "its index has repeated labels or more than one level"
+            )
+        dates = isinstance(index, (pd.DatetimeIndex, pd.PeriodIndex))
+        falling = len(index) > 1 and index.is_monotonic_decreasing
+        if falling or (dates and not index.is_monotonic_increasing):
+            raise ValueError(f"{name} must be in time order, oldest first")
     held = np.asarray(positions, dtype=np.float64)
     if np.isnan(held).any():
         raise ValueError(
