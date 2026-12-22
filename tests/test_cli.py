@@ -130,7 +130,9 @@ def test_selected_is_a_name_even_when_names_are_numbers(
         (lambda f: "\ufeff" + f.to_csv(), None),
         (lambda f: f.to_csv(sep=";", decimal=","), None),
         (lambda f: f.to_csv(sep="\t"), None),
+        (lambda f: f.to_csv(sep="\t", decimal=","), None),
         (lambda f: f.to_csv(date_format="%d/%m/%Y"), None),
+        (lambda f: f.to_csv(sep=";", decimal=",", date_format="%d.%m.%Y"), None),
         (lambda f: f.iloc[::-1].to_csv(), "turned around"),
         (lambda f: percent(f, ".").to_csv(), "Percent signs"),
         (lambda f: percent(f, ",").to_csv(sep=";"), "Percent signs"),
@@ -143,7 +145,9 @@ def test_selected_is_a_name_even_when_names_are_numbers(
         "byte order mark",
         "semicolons",
         "tabs",
+        "tabs with decimal commas",
         "day first",
+        "day first with dots and decimal commas",
         "newest first",
         "percent",
         "percent with decimal commas",
@@ -160,6 +164,29 @@ def test_harmless_differences(change, note: str | None, tmp_path: Path) -> None:
     assert len(table.notes) == (note is not None)
     if note is not None:
         assert note in table.notes[0]
+
+
+@pytest.mark.parametrize("sep", [",", ";", "\t"])
+@pytest.mark.parametrize("name", ["ma(5,10,20)", "a;b;c;d", "a\tb\tc"])
+def test_names_may_hold_separators(sep: str, name: str, tmp_path: Path) -> None:
+    frame = noise(n_trials=1).set_axis([name], axis=1)
+    table = read_returns(save(frame, tmp_path, sep=sep))
+    assert list(table.returns.columns) == [name]
+    np.testing.assert_allclose(table.returns.to_numpy(), frame.to_numpy())
+
+
+def test_one_column_with_decimal_commas(tmp_path: Path) -> None:
+    path = tmp_path / "one.csv"
+    path.write_text("best\n0,01\n-0,02\n0,03\n", encoding="utf-8")
+    assert read_returns(str(path)).returns["best"].tolist() == [0.01, -0.02, 0.03]
+
+
+def test_large_files_say_that_they_take_time(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("overfit_audit.cli._LARGE", 1000)
+    assert main(["audit", save(noise(), tmp_path), *FAST]) == 0
+    assert "--n-boot 500 is faster" in capsys.readouterr().err
 
 
 def test_standard_input(
@@ -427,8 +454,8 @@ def test_explain_rounds_against_the_reader() -> None:
     from overfit_audit._explain import _p_value, _percent, _score
 
     assert _score(0.9499) == "0.94"
-    assert _p_value(0.0502) == "0.051"
-    assert _p_value(0.05) == "0.050"
+    assert _p_value(0.05001) == "0.0501"
+    assert _p_value(0.05) == "0.0500"
     assert _percent(0.004) == "less than 1%"
     assert _percent(0.999) == "more than 99%"
     assert _percent(0.0) == "0%"

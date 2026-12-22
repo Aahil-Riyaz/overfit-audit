@@ -25,6 +25,8 @@ __all__ = ["main"]
 
 _DOCS = "https://github.com/javadzareei/overfit-audit/blob/main/docs/command-line.md"
 _NO_SKILL = "no-skill"
+# Returns times bootstrap draws from which the audit takes more than about 15 seconds.
+_LARGE = 600_000_000
 
 
 def _positive_int(text: str) -> int:
@@ -228,6 +230,13 @@ def _audit(args: argparse.Namespace) -> None:
         args.file, index_col=args.index_col, values=args.values, drop_flat=args.drop_flat
     )
     tries, sr_variance = _count_trials(args, table)
+    if table.returns.size * args.n_boot > _LARGE:
+        print(
+            f"overfit-audit: working on {table.returns.shape[1]} strategies with "
+            f"{table.returns.shape[0]} rows each; this can take a minute or more. For a first "
+            "look, --n-boot 500 is faster.",
+            file=sys.stderr,
+        )
     report = audit(
         table.returns,
         selected=_position(args.selected, table),

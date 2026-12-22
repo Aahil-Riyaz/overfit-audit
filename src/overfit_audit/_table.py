@@ -93,15 +93,39 @@ def _check_header(labels: list[str], frame: pd.DataFrame, decimal: str) -> None:
         raise ValueError(hint)
 
 
-def _parse(text: str) -> tuple[pd.DataFrame, str]:
-    first_line = text.splitlines()[0]
-    delimiter = max(",;\t", key=first_line.count)
-    decimal = "," if delimiter != "," and re.search(r"\d,\d", text) else "."
+def _first_rows(text: str, delimiter: str) -> tuple[list[str], list[str]]:
+    """Return the fields of the first line and of the next line that is not blank."""
     lines = csv.reader(io.StringIO(text), delimiter=delimiter, skipinitialspace=True)
     labels = [label.strip() for label in next(lines)]
     row = next((line for line in lines if line), None)
     if row is None:
         raise ValueError("the file has only one line; it needs names and then one row per period")
+    return labels, row
+
+
+def _find_delimiter(text: str) -> str:
+    """Find the delimiter that splits the names and the first row into equally many fields.
+
+    Counting characters is not enough: a quoted name such as ``"ma(5,10)"`` and a
+    decimal comma both hold commas that separate nothing.
+    """
+    counts = {}
+    for delimiter in ",;\t":
+        labels, row = _first_rows(text, delimiter)
+        counts[delimiter] = (len(labels), len(row))
+    fitting = {d: names for d, (names, values) in counts.items() if names == values > 1}
+    if fitting:
+        return max(fitting, key=lambda d: fitting[d])
+    if all(names == 1 for names, _ in counts.values()) and counts[","][1] > 1:
+        return ";"  # one column of numbers with decimal commas
+    return max(counts, key=lambda d: counts[d][0])
+
+
+def _parse(text: str) -> tuple[pd.DataFrame, str]:
+    delimiter = _find_delimiter(text)
+    numbers = text.partition("\n")[2]  # names may hold commas, as in "ma(5,10)"
+    decimal = "," if delimiter != "," and re.search(r"\d,\d", numbers) else "."
+    labels, row = _first_rows(text, delimiter)
     if len(row) != len(labels):
         raise ValueError(
             f"the first line has {len(labels)} name(s) but the next one has {len(row)} value(s); "
@@ -241,8 +265,8 @@ def _to_returns(frame: pd.DataFrame, values: Values | None) -> tuple[pd.DataFram
                 "into returns"
             )
         raise ValueError(
-            f"column(s) {_names(levels)} look like account values or prices, not returns. On such "
-            f"numbers every check would look like a triumph. If they are, {fix}; if they really "
+            f"column(s) {_names(levels)} look like account values or prices, not returns. The main "
+            f"checks would mistake even noise for a triumph. If they are, {fix}; if they really "
             "are returns, add --values returns"
         )
     low = array.min(axis=0)

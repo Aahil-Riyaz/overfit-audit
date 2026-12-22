@@ -35,14 +35,15 @@ date,fast5_slow50,fast5_slow100,fast10_slow50
 ...
 ```
 
-- One row for each period: day, hour, month. Every period counts, also those without a position (write 0).
+- One row for each period: day, hour, month. Three rows are the technical minimum; below 30 the answer is
+  "too little data", and PBO needs 64. A few hundred rows are a good start. Every period counts, also those without a position (write 0).
 - One column for **every variant you tried**, not only the good ones. The first line holds their names.
 - Returns, as fractions (`0.0041`) or percent (`0.41`, `0.41%`). The unit does not matter as long as
   it is the same everywhere.
 - The date column is optional. Without it, the oldest row comes first.
 
 Account values (an equity curve) work too: add `--values equity` and they are turned into returns.
-Without it, the command refuses numbers that look like account values, because every check would call
+Without it, the command refuses numbers that look like account values, because the main checks would call
 them a triumph. For a running profit that starts at 0, add your starting capital to every value first.
 
 A list of trades does not work directly. Add up the returns of each day first.
@@ -111,6 +112,9 @@ The text then shows each check with the usual bar and explains it. The bars are 
 | `--n-boot N`, `--pbo-blocks N`, `--seed N` | As in [`audit()`](report.md) |
 | `--markdown` | The table with all numbers |
 | `--json` | Every result, the same as `AuditReport.to_dict()` |
+
+Large files take time: 1,000 variants with 1,250 rows took about a minute on one processor. Most of it goes into
+the bootstrap, so `--n-boot 500` helps for a first look. Use the default for the final answer.
 
 `-` as the file name reads standard input. The exit code is 0 when the audit ran, whatever it found, and 2 when
 nothing was audited.

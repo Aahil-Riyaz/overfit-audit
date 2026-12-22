@@ -57,8 +57,8 @@ def _score(value: float) -> str:
 
 
 def _p_value(value: float) -> str:
-    """Three decimals, rounded up, so that 0.0502 does not read as 0.050."""
-    return f"{math.ceil(value * 1000.0 - 1e-9) / 1000.0:.3f}"
+    """Four decimals, rounded up, so that a value above the bar never reads as below it."""
+    return f"{math.ceil(value * 10_000.0 - 1e-9) / 10_000.0:.4f}"
 
 
 def _sharpe(value: float, periods_per_year: float | None) -> str:
@@ -100,7 +100,7 @@ def explain(report: AuditReport, *, periods_per_year: float | None = None) -> st
         checks.append(
             (
                 "Winner ends in the lower half on other data (PBO)",
-                _percent(pbo.pbo),
+                f"{math.ceil(pbo.pbo * 1000.0 - 1e-9) / 10.0:.1f}%",
                 f"below {PBO_BAR:.0%}",
                 pbo.pbo < PBO_BAR,
             )
