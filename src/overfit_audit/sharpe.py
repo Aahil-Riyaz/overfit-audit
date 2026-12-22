@@ -552,14 +552,14 @@ def sharpe_difference(
             variance += 2.0 * weight * float(error[lag:] @ error[:-lag]) / n
         std_error = math.sqrt(max(variance, 0.0) / (n - 4.0))
 
+    # Differences this small come from rounding, not from the returns.
     rounding = SHARPE_REL_TOL * math.sqrt(1.0 + sr_x**2 + sr_y**2)
-    if abs(gap) <= rounding:
-        gap = 0.0
-    if std_error <= rounding:
+    exact = std_error <= rounding
+    if exact:
         std_error = 0.0
-    if gap == 0.0:
-        statistic, p_value = 0.0, 1.0
-    elif std_error == 0.0:
+    if abs(gap) <= rounding:
+        gap, statistic, p_value = 0.0, 0.0, 1.0
+    elif exact:
         raise ValueError(
             "the standard error of the Sharpe difference is 0 although the Sharpe ratios differ; "
             "the sample is too short or too regular to test"
