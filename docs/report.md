@@ -82,6 +82,29 @@ result = audit(returns, n_trials=20, n_boot=1000, pbo_blocks=8, seed=0)
 print(result.to_markdown())
 ```
 
+## Run the audit in CI
+
+The [command line](command-line.md#pass-or-fail-for-scripts-and-ci) can stop a job when the best backtest looks like
+luck. This GitHub Actions job writes the table to the job's summary page and fails when a bar is missed:
+
+```yaml
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install overfit-audit   # --strict needs a version after 0.6.0
+      - run: python my_backtest.py --out trials.csv   # yours: one column for every variant you tried
+      - run: overfit-audit audit trials.csv --strict --markdown >> "$GITHUB_STEP_SUMMARY"
+```
+
+Do not send the output through a pipe such as `| tee`. By default, GitHub's shell then takes the exit code of the last
+command in the pipe, and a failed audit looks green. The bootstrap has a fixed seed, so the same file always gives the
+same result.
+
 ## Pitfalls
 
 - **Account values instead of returns**: an equity curve has a trend, which the

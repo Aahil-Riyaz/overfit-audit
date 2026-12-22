@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import warnings
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +19,7 @@ import pytest
 import overfit_audit
 from overfit_audit import audit
 from overfit_audit._explain import LIMITS
+from overfit_audit._gate import missed_bars
 from overfit_audit._table import looks_like_levels, read_returns
 from overfit_audit.cli import main
 
@@ -466,12 +469,222 @@ def test_no_skill_variance_is_strict(n_obs: int, n_trials: int, shared: float) -
         ["--periods-per-year", "0"],
         ["--json", "--markdown"],
         ["--values", "prices"],
+        ["--strict", "--max-pbo", "50"],
+        ["--strict", "--min-dsr", "nan"],
     ],
 )
 def test_bad_arguments(arguments: list[str], tmp_path: Path) -> None:
     with pytest.raises(SystemExit) as stopped:
         main(["audit", save(noise(), tmp_path), *arguments])
     assert stopped.value.code == 2
+
+
+# Pass or fail
+
+
+def strong() -> pd.DataFrame:
+    frame = noise(n_obs=600)
+    frame["rule_3"] += 0.004
+    return frame
+
+
+def verdict(
+    capsys: pytest.CaptureFixture[str], frame: pd.DataFrame, folder: Path, *options: str
+) -> tuple[int, str]:
+    """The exit code and the last line on standard error."""
+    code = main(["audit", save(frame, folder), "--strict", *FAST, *options])
+    return code, capsys.readouterr().err.splitlines()[-1]
+
+
+def test_strict_passes_a_planted_signal(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert verdict(capsys, strong(), tmp_path) == (0, "overfit-audit: PASS")
+
+
+def test_strict_fails_luck_and_names_every_missed_bar(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The PBO is exactly 0.5 here, and the bar says "below".
+    code, line = verdict(capsys, noise(seed=1), tmp_path)
+    assert code == 1
+    assert re.fullmatch(
+        r"overfit-audit: FAIL: DSR 0\.\d\d is below 0\.95; PBO 0\.500 is not below 0\.5; "
+        r"SPA p-value 0\.\d{4} is not below 0\.05",
+        line,
+    )
+
+
+def test_strict_json_and_markdown(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    path = save(noise(), tmp_path)
+    plain = json.loads(answer(capsys, path, "--json"))
+    assert "gate" not in plain
+    assert main(["audit", path, "--strict", "--json", *FAST]) == 1
+    captured = capsys.readouterr()
+    gated = json.loads(captured.out)
+    gate = gated.pop("gate")
+    assert gated == plain
+    assert gate["strict"] is True
+    assert gate["passed"] is False
+    assert captured.err == f"overfit-audit: FAIL: {'; '.join(gate['reasons'])}\n"
+    # SPA has three p-values; the text and the gate use the consistent one.
+    assert plain["spa"]["p_consistent"] < plain["spa"]["p_upper"]
+    assert f"SPA p-value {plain['spa']['p_consistent']:.4f} is not below 0.05" in gate["reasons"]
+
+    table = answer(capsys, path, "--markdown")
+    assert main(["audit", path, "--strict", "--markdown", *FAST]) == 1
+    assert capsys.readouterr().out == table
+
+    path = save(strong(), tmp_path)
+    assert main(["audit", path, "--strict", "--json", *FAST]) == 0
+    gate = json.loads(capsys.readouterr().out)["gate"]
+    assert gate == {"strict": True, "passed": True, "reasons": []}
+
+
+def test_strict_and_the_text_agree() -> None:
+    seen = set()
+    for shift, benchmark in [(0.0, 0.0), (0.002, 0.0), (0.003, 0.0), (0.004, 0.02)]:
+        for seed in range(6):
+            frame = noise(n_obs=300, seed=seed)
+            frame["rule_3"] += shift
+            report = audit(frame, benchmark=benchmark, n_boot=1000, pbo_blocks=4)
+            result = report.explain().splitlines()[0]
+            assert (missed_bars(report) == []) == result.endswith("is an unlikely explanation.")
+            seen.add(result)
+    assert len(seen) == 3  # luck, checks that disagree, and a pass
+
+
+def test_strict_at_the_exact_bar() -> None:
+    report = audit(strong(), n_boot=1000, pbo_blocks=4)
+    assert missed_bars(report) == []
+    assert report.pbo is not None
+
+    def with_values(dsr: float = 0.99, pbo: float = 0.1, spa: float = 0.01, rc: float = 0.01):
+        return replace(
+            report,
+            dsr=replace(report.dsr, probability=dsr),
+            pbo=replace(report.pbo, pbo=pbo),
+            spa=replace(report.spa, p_lower=0.0, p_consistent=spa, p_upper=1.0),
+            reality_check=replace(report.reality_check, p_value=rc),
+        )
+
+    assert missed_bars(with_values()) == []
+    assert missed_bars(with_values(dsr=0.95)) == []  # "0.95 or more"
+    assert missed_bars(with_values(dsr=0.9499)) == ["DSR 0.94 is below 0.95"]
+    assert missed_bars(with_values(pbo=0.5)) == ["PBO 0.500 is not below 0.5"]  # "below 50%"
+    assert missed_bars(with_values(pbo=0.4999)) == []
+    assert missed_bars(with_values(spa=0.05)) == ["SPA p-value 0.0500 is not below 0.05"]
+    assert missed_bars(with_values(spa=0.0499)) == []
+    assert missed_bars(with_values(rc=0.05)) == []
+    assert missed_bars(with_values(rc=0.05), max_rc_p=0.05) == [
+        "Reality Check p-value 0.0500 is not below 0.05"
+    ]
+
+
+def test_strict_bars_can_be_moved(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    off = ["--min-dsr", "0", "--max-pbo", "1", "--max-spa-p", "1"]
+    assert verdict(capsys, noise(), tmp_path, *off) == (0, "overfit-audit: PASS")
+    for option, value, reason in [
+        ("--min-dsr", "0.5", r"DSR 0\.\d\d is below 0\.5"),
+        ("--max-pbo", "0.25", r"PBO 0\.667 is not below 0\.25"),
+        ("--max-spa-p", "0.1", r"SPA p-value 0\.\d{4} is not below 0\.1"),
+        ("--max-rc-p", "0.1", r"Reality Check p-value 0\.\d{4} is not below 0\.1"),
+    ]:
+        code, line = verdict(capsys, noise(seed=2), tmp_path, *off, option, value)
+        assert code == 1
+        assert re.fullmatch(f"overfit-audit: FAIL: {reason}", line)
+
+
+def test_strict_does_not_pass_a_skipped_pbo(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    blocks = ["--pbo-blocks", "200"]  # 600 rows are fewer than 4 for each block
+    code, line = verdict(capsys, strong(), tmp_path, *blocks)
+    assert code == 1
+    assert line.startswith("overfit-audit: FAIL: PBO was skipped, because 600 rows are too few")
+    assert verdict(capsys, strong(), tmp_path, *blocks, "--allow-skipped-pbo")[0] == 0
+
+
+def test_strict_does_not_pass_a_small_sample(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    frame = noise(n_obs=25)
+    frame["rule_3"] += 0.03
+    code, line = verdict(capsys, frame, tmp_path)
+    assert code == 1
+    assert line == "overfit-audit: FAIL: 25 rows are too few to judge (--allow-small-sample)"
+    assert verdict(capsys, frame, tmp_path, "--allow-small-sample")[0] == 0
+
+
+def test_strict_with_missing_variants_only_checks_the_dsr(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    missing = ["--n-trials", "50", "--sr-variance", "no-skill"]
+    winner = strong()[["rule_3"]]
+    assert verdict(capsys, winner, tmp_path, *missing) == (0, "overfit-audit: PASS")
+    code, line = verdict(capsys, noise()[["rule_3"]], tmp_path, *missing)
+    assert code == 1
+    assert line.startswith("overfit-audit: FAIL: DSR ")
+    assert ";" not in line
+
+
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [
+        (["--min-dsr", "0"], "add --strict; without it, --min-dsr has no effect"),
+        (["--allow-small-sample"], "add --strict"),
+        (
+            ["--strict", "--max-pbo", "0.4", "--n-trials", "50", "--sr-variance", "no-skill"],
+            "--max-pbo needs the returns of all 50 variants you tried, and the file holds 5",
+        ),
+        (
+            ["--strict", "--n-trials", "1000", "--sr-variance", "0"],
+            "--sr-variance 0 says that all 1000 tries had the same Sharpe ratio",
+        ),
+        (["--strict", "--sr-variance", "0"], "--sr-variance 0 says that all 5 tries"),
+        (["--strict", "--max-rc-p", "0.005"], "Use at least 2000"),
+    ],
+)
+def test_strict_options_that_cannot_work(
+    options: list[str], message: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert message in refused(capsys, save(noise(), tmp_path), *options)
+
+
+def test_strict_needs_enough_draws_for_its_p_values(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = save(noise(), tmp_path)
+    options = ["audit", path, "--strict", "--pbo-blocks", "4", "--n-boot"]
+    assert main([*options, "199"]) == 2
+    assert "--n-boot 199 is too few for --strict" in capsys.readouterr().err
+    assert main([*options, "200"]) == 1
+    # No p-value is below 0, so this bar cannot be met with any number of draws.
+    assert main([*options, "200", "--max-spa-p", "0"]) == 1
+    assert "SPA p-value" in capsys.readouterr().err
+    # Without every variant the p-values do not count, so the draws do not matter.
+    assert main([*options, "1", "--n-trials", "50", "--sr-variance", "no-skill"]) == 1
+    # And without --strict a quick look stays possible.
+    assert main(["audit", path, "--n-boot", "1"]) == 0
+
+
+def test_strict_with_a_single_try(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    winner = strong()[["rule_3"]]
+    assert verdict(capsys, winner, tmp_path, "--n-trials", "1") == (0, "overfit-audit: PASS")
+    options = ["--n-trials", "1", "--strict", "--max-pbo", "0.4"]
+    assert "you tried only one" in refused(capsys, save(winner, tmp_path), *options)
+
+
+def test_strict_result_is_the_last_line_of_a_log(tmp_path: Path) -> None:
+    # A CI log joins both streams; the report must not come after its result.
+    path = save(noise(), tmp_path)
+    done = subprocess.run(
+        [sys.executable, "-m", "overfit_audit", "audit", path, "--strict", *FAST],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        env={k: v for k, v in os.environ.items() if k != "PYTHONUNBUFFERED"},
+    )
+    assert done.returncode == 1
+    assert done.stdout.splitlines()[-1].startswith("overfit-audit: FAIL: ")
 
 
 # What the text says

@@ -2,7 +2,8 @@
 
 ``overfit-audit example FILE`` writes a small made-up file to try, and
 ``overfit-audit audit FILE`` audits a file. Exit codes: 0 when the audit ran,
-whatever it found, and 2 when nothing was audited.
+whatever it found, and 2 when nothing was audited. With ``--strict``, 0 means that
+every bar was met and 1 that at least one was missed.
 """
 
 from __future__ import annotations
@@ -18,9 +19,12 @@ import sys
 import warnings
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 from overfit_audit import __version__
 from overfit_audit._example import example_returns
+from overfit_audit._explain import DSR_BAR, P_VALUE_BAR, PBO_BAR
+from overfit_audit._gate import missed_bars
 from overfit_audit._table import ReturnsTable, read_returns
 from overfit_audit.report import AuditReport, audit
 from overfit_audit.sharpe import sharpe_std_error
@@ -33,6 +37,12 @@ _NO_SKILL = "no-skill"
 _LARGE = 600_000_000
 # Below this many draws, stepm() warns that its cutoffs are noisy.
 _FEW_DRAWS = 1000
+# Options of the gate; those that need the returns of every variant come first.
+_FULL_SEARCH_OPTIONS = ("max_pbo", "max_spa_p", "max_rc_p")
+_GATE_OPTIONS = (*_FULL_SEARCH_OPTIONS, "min_dsr", "allow_skipped_pbo", "allow_small_sample")
+# With B draws, luck meets a p-value bar of a in up to a + 1/B of cases. The gate accepts
+# an excess of a tenth of the bar, which takes 10 / a draws.
+_DRAWS_FOR_A_BAR = 10
 
 
 def _positive_int(text: str) -> int:
@@ -52,6 +62,16 @@ def _positive_float(text: str) -> float:
         value = math.nan
     if not (math.isfinite(value) and value > 0):
         raise argparse.ArgumentTypeError(f"{text!r} is not a number above 0")
+    return value
+
+
+def _share(text: str) -> float:
+    try:
+        value = float(text)
+    except ValueError:
+        value = math.nan
+    if not 0 <= value <= 1:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a number between 0 and 1")
     return value
 
 
@@ -148,6 +168,44 @@ def _parser() -> argparse.ArgumentParser:
     )
     run.add_argument(
         "--seed", type=int, default=0, help="seed of the bootstrap (default: %(default)s)"
+    )
+    gate = run.add_argument_group(
+        "pass or fail",
+        "For scripts and CI: end with PASS or FAIL and exit code 0 or 1. PASS means that the bars "
+        "were met, not that the strategy will make money.",
+    )
+    gate.add_argument(
+        "--strict", action="store_true", help="exit with 1 when a bar is missed; the rest need this"
+    )
+    gate.add_argument(
+        "--min-dsr", type=_share, metavar="X", help=f"lowest DSR that passes (default: {DSR_BAR})"
+    )
+    gate.add_argument(
+        "--max-pbo", type=_share, metavar="X", help=f"PBO must be below this (default: {PBO_BAR})"
+    )
+    gate.add_argument(
+        "--max-spa-p",
+        type=_share,
+        metavar="X",
+        help=f"SPA p-value must be below this (default: {P_VALUE_BAR})",
+    )
+    gate.add_argument(
+        "--max-rc-p",
+        type=_share,
+        metavar="X",
+        help="Reality Check p-value must be below this (default: not checked)",
+    )
+    gate.add_argument(
+        "--allow-skipped-pbo",
+        action="store_const",
+        const=True,
+        help="do not fail when there are too few rows for PBO",
+    )
+    gate.add_argument(
+        "--allow-small-sample",
+        action="store_const",
+        const=True,
+        help="do not fail because of too few rows",
     )
     output = run.add_mutually_exclusive_group()
     output.add_argument(
@@ -249,11 +307,45 @@ def _write_output(*lines: str) -> None:
                 os.dup2(sink.fileno(), sys.stdout.fileno())
 
 
-def _audit(args: argparse.Namespace) -> None:
+def _gate_options(args: argparse.Namespace, tries: int, n_columns: int) -> dict[str, Any]:
+    """Return the options of the gate that were given, or say why they cannot work."""
+    given = {name: getattr(args, name) for name in _GATE_OPTIONS}
+    given = {name: value for name, value in given.items() if value is not None}
+    flags = {name: "--" + name.replace("_", "-") for name in given}
+    if given and not args.strict:
+        raise ValueError(f"add --strict; without it, {', '.join(flags.values())} has no effect")
+    if tries > n_columns:
+        idle = [flags[name] for name in _FULL_SEARCH_OPTIONS if name in given]
+        if idle:
+            raise ValueError(
+                f"{', '.join(idle)} needs the returns of all {tries} variants you tried, and the "
+                f"file holds {n_columns}. Without them only the DSR can be checked"
+            )
+    if tries == 1 and "max_pbo" in given:
+        raise ValueError("--max-pbo compares variants, and you tried only one")
+    if args.strict and tries > 1 and args.sr_variance == 0:
+        raise ValueError(
+            f"--sr-variance 0 says that all {tries} tries had the same Sharpe ratio, so the search "
+            f"would cost nothing; --strict does not accept it. Use {_NO_SKILL!r} if you do not "
+            "know the variance"
+        )
+    if args.strict and tries == n_columns:
+        bars = [given.get("max_spa_p", P_VALUE_BAR), given.get("max_rc_p", 0.0)]
+        draws = max((math.ceil(_DRAWS_FOR_A_BAR / bar) for bar in bars if bar > 0), default=1)
+        if args.n_boot < draws:
+            raise ValueError(
+                f"--n-boot {args.n_boot} is too few for --strict: with so few draws, luck meets "
+                f"the p-value bar too often. Use at least {draws}, or leave it out"
+            )
+    return given
+
+
+def _audit(args: argparse.Namespace) -> int:
     table = read_returns(
         args.file, index_col=args.index_col, values=args.values, drop_flat=args.drop_flat
     )
     tries, sr_variance = _count_trials(args, table)
+    gate = _gate_options(args, tries, table.returns.shape[1])
     if table.returns.size * args.n_boot > _LARGE:
         print(
             f"overfit-audit: working on {table.returns.shape[1]} strategies with "
@@ -279,6 +371,17 @@ def _audit(args: argparse.Namespace) -> None:
             sr_variance=sr_variance,
             values="returns",  # read_returns has already refused or converted account values
         )
+    reasons = missed_bars(report, **gate) if args.strict else None
+    _show(args, table, report, reasons)
+    if reasons is None:
+        return 0
+    print(f"overfit-audit: {'FAIL: ' + '; '.join(reasons) if reasons else 'PASS'}", file=sys.stderr)
+    return 1 if reasons else 0
+
+
+def _show(
+    args: argparse.Namespace, table: ReturnsTable, report: AuditReport, reasons: list[str] | None
+) -> None:
     if not (args.json or args.markdown):
         _write_output(
             _heading(args, table, report),
@@ -297,7 +400,10 @@ def _audit(args: argparse.Namespace) -> None:
             file=sys.stderr,
         )
     if args.json:
-        _write_output(json.dumps(report.to_dict(), indent=2, allow_nan=False))
+        result = report.to_dict()
+        if reasons is not None:
+            result["gate"] = {"strict": True, "passed": not reasons, "reasons": reasons}
+        _write_output(json.dumps(result, indent=2, allow_nan=False))
     else:
         _write_output(report.to_markdown())
 
@@ -306,10 +412,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Run the command line and return the exit code."""
     args = _parser().parse_args(argv)
     try:
-        if args.command == "example":
-            _write_example(args.file)
-        else:
-            _audit(args)
+        if args.command == "audit":
+            return _audit(args)
+        _write_example(args.file)
     except FileExistsError:
         print(f"overfit-audit: {args.file} exists already; choose another name", file=sys.stderr)
         return 2
