@@ -117,8 +117,8 @@ Large files take time: 1,000 variants with 1,250 rows took about a minute on one
 the bootstrap, so `--n-boot 500` helps for a first look. Below 1,000 draws the output says
 that the StepM result is noisy. Use the default for the final answer.
 
-`-` as the file name reads standard input. The exit code is 0 when the audit ran, whatever it found, and 2 when
-nothing was audited. If a reader such as `head` closes the output pipe early, the command exits quietly with code 0.
+`-` as the file name reads standard input. Without `--strict`, the exit code is 0 when the audit ran, whatever it found,
+and 2 when nothing was audited. A reader such as `head` that closes the output pipe early does not change it.
 
 ## Pass or fail for scripts and CI
 
@@ -154,6 +154,9 @@ The bars are those of the text above, and you can move them:
 When the file does not hold every variant you tried, only the DSR decides, because the other checks would look better
 than they should. Asking for one of them by name is then an error. The text keeps the usual bars also when you
 move them. `--json` adds `"gate": {"strict": true, "passed": false, "reasons": [...]}`.
+
+Two shortcuts would let luck pass, so `--strict` refuses them with exit code 2: fewer than 200 bootstrap draws (10
+divided by the p-value bar, if you move it), and `--sr-variance 0`.
 
 PASS means that the bars were met. It does not say that a strategy will make money. And if you change the strategy
 until the check passes, every attempt is one more try: count it in `--n-trials`.

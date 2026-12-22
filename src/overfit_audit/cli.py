@@ -40,6 +40,9 @@ _FEW_DRAWS = 1000
 # Options of the gate; those that need the returns of every variant come first.
 _FULL_SEARCH_OPTIONS = ("max_pbo", "max_spa_p", "max_rc_p")
 _GATE_OPTIONS = (*_FULL_SEARCH_OPTIONS, "min_dsr", "allow_skipped_pbo", "allow_small_sample")
+# With B draws, luck meets a p-value bar of a in up to a + 1/B of cases. The gate accepts
+# an excess of a tenth of the bar, which takes 10 / a draws.
+_DRAWS_FOR_A_BAR = 10
 
 
 def _positive_int(text: str) -> int:
@@ -320,6 +323,20 @@ def _gate_options(args: argparse.Namespace, tries: int, n_columns: int) -> dict[
             )
     if tries == 1 and "max_pbo" in given:
         raise ValueError("--max-pbo compares variants, and you tried only one")
+    if args.strict and tries > 1 and args.sr_variance == 0:
+        raise ValueError(
+            f"--sr-variance 0 says that all {tries} tries had the same Sharpe ratio, so the search "
+            f"would cost nothing; --strict does not accept it. Use {_NO_SKILL!r} if you do not "
+            "know the variance"
+        )
+    if args.strict and tries == n_columns:
+        bars = [given.get("max_spa_p", P_VALUE_BAR), given.get("max_rc_p", 0.0)]
+        draws = max(math.ceil(_DRAWS_FOR_A_BAR / bar) for bar in bars if bar > 0)
+        if args.n_boot < draws:
+            raise ValueError(
+                f"--n-boot {args.n_boot} is too few for --strict: with so few draws, luck meets "
+                f"the p-value bar too often. Use at least {draws}, or leave it out"
+            )
     return given
 
 

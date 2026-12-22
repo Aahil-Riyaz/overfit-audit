@@ -8,6 +8,7 @@ import re
 import subprocess
 import sys
 import warnings
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -551,6 +552,33 @@ def test_strict_and_the_text_agree() -> None:
     assert len(seen) == 3  # luck, checks that disagree, and a pass
 
 
+def test_strict_at_the_exact_bar() -> None:
+    report = audit(strong(), n_boot=1000, pbo_blocks=4)
+    assert missed_bars(report) == []
+    assert report.pbo is not None
+
+    def with_values(dsr: float = 0.99, pbo: float = 0.1, spa: float = 0.01, rc: float = 0.01):
+        return replace(
+            report,
+            dsr=replace(report.dsr, probability=dsr),
+            pbo=replace(report.pbo, pbo=pbo),
+            spa=replace(report.spa, p_lower=0.0, p_consistent=spa, p_upper=1.0),
+            reality_check=replace(report.reality_check, p_value=rc),
+        )
+
+    assert missed_bars(with_values()) == []
+    assert missed_bars(with_values(dsr=0.95)) == []  # "0.95 or more"
+    assert missed_bars(with_values(dsr=0.9499)) == ["DSR 0.94 is below 0.95"]
+    assert missed_bars(with_values(pbo=0.5)) == ["PBO 0.500 is not below 0.5"]  # "below 50%"
+    assert missed_bars(with_values(pbo=0.4999)) == []
+    assert missed_bars(with_values(spa=0.05)) == ["SPA p-value 0.0500 is not below 0.05"]
+    assert missed_bars(with_values(spa=0.0499)) == []
+    assert missed_bars(with_values(rc=0.05)) == []
+    assert missed_bars(with_values(rc=0.05), max_rc_p=0.05) == [
+        "Reality Check p-value 0.0500 is not below 0.05"
+    ]
+
+
 def test_strict_bars_can_be_moved(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     off = ["--min-dsr", "0", "--max-pbo", "1", "--max-spa-p", "1"]
     assert verdict(capsys, noise(), tmp_path, *off) == (0, "overfit-audit: PASS")
@@ -607,12 +635,32 @@ def test_strict_with_missing_variants_only_checks_the_dsr(
             ["--strict", "--max-pbo", "0.4", "--n-trials", "50", "--sr-variance", "no-skill"],
             "--max-pbo needs the returns of all 50 variants you tried, and the file holds 5",
         ),
+        (
+            ["--strict", "--n-trials", "1000", "--sr-variance", "0"],
+            "--sr-variance 0 says that all 1000 tries had the same Sharpe ratio",
+        ),
+        (["--strict", "--sr-variance", "0"], "--sr-variance 0 says that all 5 tries"),
+        (["--strict", "--max-rc-p", "0.005"], "Use at least 2000"),
     ],
 )
 def test_strict_options_that_cannot_work(
     options: list[str], message: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert message in refused(capsys, save(noise(), tmp_path), *options)
+
+
+def test_strict_needs_enough_draws_for_its_p_values(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = save(noise(), tmp_path)
+    options = ["audit", path, "--strict", "--pbo-blocks", "4", "--n-boot"]
+    assert main([*options, "199"]) == 2
+    assert "--n-boot 199 is too few for --strict" in capsys.readouterr().err
+    assert main([*options, "200"]) == 1
+    # Without every variant the p-values do not count, so the draws do not matter.
+    assert main([*options, "1", "--n-trials", "50", "--sr-variance", "no-skill"]) == 1
+    # And without --strict a quick look stays possible.
+    assert main(["audit", path, "--n-boot", "1"]) == 0
 
 
 def test_strict_with_a_single_try(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
