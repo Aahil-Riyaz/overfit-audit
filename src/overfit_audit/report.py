@@ -31,7 +31,6 @@ data snooping. Econometrica 73(4), 1237-1282.
 
 from __future__ import annotations
 
-import math
 from collections.abc import Hashable
 from dataclasses import asdict, dataclass
 from typing import Any, TypeAlias
@@ -40,6 +39,7 @@ import numpy as np
 import pandas as pd
 from numpy.typing import ArrayLike
 
+from overfit_audit._json import _json_float
 from overfit_audit._resample import as_rng
 from overfit_audit._validation import as_returns_2d
 from overfit_audit.bootstrap import (
@@ -83,8 +83,8 @@ def _json_label(label: Hashable) -> Any:
         return label
     if isinstance(label, int):
         return label
-    if isinstance(label, float) and math.isfinite(label):
-        return label
+    if isinstance(label, (float, np.floating)):
+        return _json_float(float(label))
     if isinstance(label, str):
         return label
     if isinstance(label, tuple):
@@ -360,6 +360,8 @@ class AuditReport:
                 f"{self.pbo.n_blocks} blocks, {self.pbo.n_splits} splits, "
                 f"prob. OOS loss = {self.pbo.prob_oos_loss:.4f}"
             )
+            if self.pbo.rows_dropped:
+                pbo_detail += f", oldest rows dropped = {self.pbo.rows_dropped}"
         else:
             pbo_val = "skipped"
             pbo_detail = self.pbo_note or "skipped"
@@ -433,6 +435,8 @@ def audit(
     n_boot: int = 2000,
     pbo_blocks: int = 16,
     seed: _Seed = 0,
+    *,
+    sr_variance: float | None = None,
 ) -> AuditReport:
     """Run an end-to-end overfitting audit on a matrix of trial returns.
 
@@ -466,6 +470,10 @@ def audit(
         with a note when ``T < 4 * pbo_blocks`` or ``N < 2``.
     seed : int or numpy.random.Generator or None, default 0
         Seed or generator controlling the stationary-bootstrap draws.
+    sr_variance : float, optional
+        Variance of the per-period Sharpe ratios across the full search.
+        Required when ``n_trials`` exceeds the supplied column count.
+        Used for both DSR estimates when supplied.
 
     Returns
     -------
@@ -477,17 +485,16 @@ def audit(
     ------
     ValueError
         If inputs are invalid, ``n_trials < N``, ``pbo_blocks`` is not an even
-        integer >= 4, ``selected`` does not match any trial, or ``N == 1`` with
-        ``n_trials > 1`` (cross-trial Sharpe variance cannot be estimated from
-        one column).
+        integer >= 4, ``selected`` does not match any trial, or the full-search
+        Sharpe variance is omitted when ``n_trials > N``.
 
     Notes
     -----
     All Sharpe ratios are per period and never annualised. The primary DSR uses
     raw ``n_trials``. The secondary DSR uses ``effective_n(method="eigen")``
-    scaled by ``n_trials / N`` when ``n_trials > N``; because the sample
-    eigenvalue participation ratio is biased downward unless ``N << T``, that
-    secondary DSR is optimistic when ``N`` is not much smaller than ``T``.
+    scaled by ``n_trials / N`` when ``n_trials > N``. That count is corrected
+    for the small-sample bias of sample correlations but is still noisy when
+    ``N`` is not much smaller than ``T``, so the secondary DSR is a diagnostic.
 
     Reality Check, SPA and StepM are asymptotic and reject a true null far
     more often than the nominal level in short samples. When
@@ -543,11 +550,10 @@ def audit(
             )
         total_trials = int(n_trials)
 
-    if n_cols == 1 and total_trials > 1:
+    if total_trials > n_cols and sr_variance is None:
         raise ValueError(
-            "cannot estimate cross-trial Sharpe variance from 1 column when n_trials > 1; "
-            "supply at least two trial columns or call sharpe.deflated_sharpe_ratio with "
-            "sr_variance"
+            f"cannot estimate full search Sharpe variance from the supplied {n_cols} "
+            f"column(s) when n_trials={total_trials}; supply sr_variance from all trials"
         )
 
     sharpe_series = trial_sharpes(returns)
@@ -562,7 +568,14 @@ def audit(
     eff = effective_n(returns, method="eigen")
     scaled_n_eff = float(eff.n_eff * (total_trials / n_cols))
 
-    if n_cols == 1:
+    if sr_variance is not None:
+        dsr_raw = deflated_sharpe_ratio(
+            selected_returns, n_trials=total_trials, sr_variance=sr_variance
+        )
+        dsr_eff = deflated_sharpe_ratio(
+            selected_returns, n_trials=scaled_n_eff, sr_variance=sr_variance
+        )
+    elif n_cols == 1:
         dsr_raw = deflated_sharpe_ratio(selected_returns, n_trials=1, sr_variance=0.0)
         dsr_eff = deflated_sharpe_ratio(selected_returns, n_trials=1, sr_variance=0.0)
     else:

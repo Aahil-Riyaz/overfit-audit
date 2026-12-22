@@ -10,7 +10,7 @@
 `overfit-audit` answers that with the standard statistics from the backtest-overfitting literature
 (deflated Sharpe ratio, probability of backtest overfitting, White's Reality Check, Hansen's SPA,
 Romano-Wolf StepM), plus checks for look-ahead leaks and purged walk-forward splits. It needs only
-numpy, scipy and pandas. Status: alpha (`0.3.0`).
+numpy, scipy and pandas. Status: alpha (`0.5.0`).
 
 ```bash
 pip install overfit-audit
@@ -22,9 +22,13 @@ Search 200 moving-average crossover rules on a **pure random walk** (there is no
 best one, and audit the search ([full script](https://github.com/javadzareei/overfit-audit/blob/main/examples/quickstart.py)):
 
 ```python
+# Excerpt: `trials` holds the 200 return series built in the full script.
 report = audit(pd.DataFrame(trials), n_boot=2000, pbo_blocks=16, seed=0)
 print(report.to_markdown())
 ```
+
+To run it yourself, copy the Quick start code further down or
+download the full script.
 
 The best rule looks decent on its own (per-period Sharpe 0.0405, about 0.64 annualised). The audit says
 it is luck:
@@ -61,7 +65,7 @@ common validation bugs:
 | `trials` | How many effectively independent trials are in the search? | Per-period trial Sharpes, eigenvalue participation ratio, correlation clustering | [docs/trials.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/trials.md) |
 | `pbo` | How often does the in-sample winner underperform out of sample? | Combinatorially symmetric cross-validation (CSCV), PBO, rank logits, degradation fit | [docs/pbo.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/pbo.md) |
 | `bootstrap` | Does any trial beat a benchmark after accounting for data snooping and serial correlation? | Politis-White optimal block length, White's Reality Check, Hansen's SPA, Romano-Wolf StepM | [docs/bootstrap.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/bootstrap.md) |
-| `splits` | How do I split time series without label leakage? | Rolling/anchored purged `WalkForward`, `CombinatorialPurgedKFold` with embargo and backtest paths | [docs/splits.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/splits.md) |
+| `splits` | How do I split time series without label leakage? | Rolling/anchored purged `WalkForward`, `CombinatorialPurgedKFold` with embargo and backtest paths; both usable as `cv` in scikit-learn grid search | [docs/splits.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/splits.md) |
 | `lookahead` | Does a signal function peek into the future or depend on history length? | Truncation check, future perturbation check, warm-up sensitivity check | [docs/lookahead.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/lookahead.md) |
 | `nulls` | How often does my whole research pipeline claim a discovery on no-skill data, or do my trade entries beat random timing? | GBM, Student-t GARCH(1,1), demeaned stationary block bootstrap, Clopper-Pearson false-positive rate, same-shape random-trade null (`random_trade_null`) | [docs/nulls.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/nulls.md) |
 | `report` | Can I run the core multiple-testing checks together in one call? | `audit()` and `AuditReport` (`to_markdown()`, `to_dict()`) | [docs/report.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/report.md) |
@@ -168,12 +172,22 @@ Conventions used across all modules:
 - **Units**: Sharpe ratios are **per period**, never annualised silently. Use
   `sharpe.annualise` / `sharpe.deannualise` to convert.
 - **Kurtosis**: **Pearson** kurtosis (normal = 3), not excess kurtosis.
+- **Sample estimates**: the Sharpe ratio uses the sample standard deviation
+  of returns. DSR uses the sample variance of the supplied trial Sharpe
+  ratios. Both use `ddof=1`.
+- **MinTRL**: `min_track_record_length` returns `math.inf`
+  when the observed Sharpe ratio is at or below the benchmark.
+- **PBO**: the leftmost column wins an in-sample tie.
+  Out-of-sample ties receive the average rank. With an odd number of trials,
+  a winner ranked exactly at the median counts as overfit (`logit = 0`).
 - **Validation**: NaN, infinite values, constant series, and too-short inputs
   raise `ValueError` instead of being silently dropped or filled.
+- **Serialization**: report labels and lookahead values serialize NaN as JSON
+  null and infinities as the strings "inf" and "-inf".
 
 ### Audit a Freqtrade Hyperopt run
 
-Try the [offline Freqtrade example](https://github.com/javadzareei/overfit-audit/blob/main/docs/freqtrade.md#run-the-offline-demo): four synthetic Hyperopt epochs and matching backtest exports in, a Markdown audit out. No Freqtrade install, exchange data, or keys.
+Try the [offline Freqtrade example](https://github.com/javadzareei/overfit-audit/blob/main/docs/freqtrade.md#run-the-offline-demo): four synthetic Hyperopt epochs and matching backtest exports in, a Markdown audit out. It runs from a clone of this repository, with no Freqtrade install, exchange data, or keys.
 
 ## How to read the numbers
 
@@ -184,12 +198,12 @@ Try the [offline Freqtrade example](https://github.com/javadzareei/overfit-audit
   maximum of `n_trials` no-skill trials (`SR_0`), accounting for skewness and
   kurtosis. Values below 0.95 mean the selected Sharpe is not distinguishable
   from selection luck at the 95% level. Always include discarded variants in
-  `n_trials`.
+  `n_trials` and provide the full-search `sr_variance` when their returns
+  are not supplied.
 - **DSR (effective `N`)**: Shown as a secondary diagnostic using the eigenvalue
-  participation ratio of the trial correlation matrix. Because the sample
-  participation ratio is biased downward unless `N << T`, effective-`N` DSR is
-  optimistic when `N` is not much smaller than `T`; use raw `n_trials` as the
-  primary figure.
+  participation ratio of the trial correlation matrix, corrected for the
+  small-sample bias of sample correlations. The count is still noisy when `N`
+  is not much smaller than `T`; use raw `n_trials` as the primary figure.
 - **PBO (CSCV)**: Fraction of combinatorially symmetric splits in which the
   in-sample winner ranks at or below the out-of-sample median. Values near or
   above 0.50 indicate that in-sample ranking did no better than chance out of
@@ -252,30 +266,40 @@ Parts of this library were written with the help of AI assistants (Anthropic
 Claude, OpenAI Codex and Google Gemini wrote code; Gemini also reviewed the
 formulas) and
 reviewed by the maintainer; every formula is tested against published values or
-an independent implementation.
+an independent implementation. OpenAI ChatGPT assisted with the
+Benjamini-Hochberg implementation, documentation, and tests.
 
 ## Related tools
 
-Same author, same goal of honest backtests:
+Companion projects for reproducible research and review:
 
 - [vintagelog](https://github.com/javadzareei/vintagelog): point-in-time store for external data, so a
   backtest never sees a value before it was published.
 - [rawseal](https://github.com/javadzareei/rawseal): crash-safe archive for raw event streams such as
   market data.
+- [reprojob](https://github.com/javadzareei/reprojob): runs declarative jobs and records the inputs,
+  outputs, and environment needed to reproduce them.
+- [review-ledger](https://github.com/javadzareei/review-ledger): records independent reviews and
+  summarizes disagreements.
+- [coordledger](https://github.com/javadzareei/coordledger): coordinates work on a shared machine
+  with a Git-backed checklist.
+- [drive2git](https://github.com/javadzareei/drive2git): archives Google AI Studio chats from Drive
+  into a Git branch.
 
 ## Contributing
 
-New here? Three ways to help:
+New here? Ways to help:
 
 - **Try the demo:** [Report what worked or where you got stuck](https://github.com/javadzareei/overfit-audit/issues/10). No pull request needed.
-- **Add an example:** [Plot the PBO diagnostics](https://github.com/javadzareei/overfit-audit/issues/6) using synthetic returns.
-- **Check a convention:** [Work through one tied-rank PBO example](https://github.com/javadzareei/overfit-audit/issues/7).
+- [Good first issues nobody has opened a pull request for yet](https://github.com/javadzareei/overfit-audit/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22%20-linked%3Apr).
+  Each one names the code to change and how to check the result.
+- [Help wanted](https://github.com/javadzareei/overfit-audit/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22help%20wanted%22%20-linked%3Apr): larger tasks. Please comment with your plan before
+  you start.
 
-For other tasks, start with the
-[good first issues](https://github.com/javadzareei/overfit-audit/labels/good%20first%20issue), read
-[CONTRIBUTING.md](https://github.com/javadzareei/overfit-audit/blob/main/CONTRIBUTING.md), and report
-security problems as described in
-[SECURITY.md](https://github.com/javadzareei/overfit-audit/blob/main/SECURITY.md).
+Comment on the issue before you start so two people don't work on the same change. Read
+[CONTRIBUTING.md](https://github.com/javadzareei/overfit-audit/blob/main/CONTRIBUTING.md) for setup
+and checks, and report security problems as described in
+[SECURITY.md](https://github.com/javadzareei/overfit-audit/blob/main/SECURITY.md). Every merged pull request is credited to its author in the GitHub release notes.
 
 ## License
 

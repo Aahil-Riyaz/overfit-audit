@@ -147,6 +147,8 @@ def test_cscv_rejects_too_few_observations() -> None:
     [
         ([np.nan, 1, 2, 3, 4], "NaN or infinite"),
         ([1, 1, 1, 1], "must vary"),
+        ([0.01, 0.01 + 1e-15, 0.01, 0.01], "must vary"),
+        ([0.01, 0.01 + 1e-15, 1, 2], "constant in a CSCV half-sample"),
         ([0, 1, 1, 1, 1], "must vary"),
         ([2**40, 2**40, 1, 2], "constant in a CSCV half-sample"),
     ],
@@ -169,3 +171,28 @@ def test_cscv_rejects_invalid_metrics(
 ) -> None:
     with pytest.raises(ValueError, match=message):
         cscv(np.arange(8).reshape(4, 2), n_blocks=4, metric=metric)
+
+
+def test_purge_trims_only_boundaries_between_halves() -> None:
+    values = np.arange(32.0).reshape(16, 2)
+    seen = []
+
+    def capture(sample: np.ndarray) -> np.ndarray:
+        seen.append(sample[:, 0].tolist())
+        return _mean(sample)
+
+    cscv(values, 4, capture, purge=1)
+    assert seen[0] == list(range(0, 14, 2))
+    assert seen[1] == [0, 2, 4, 18, 20]
+    assert seen[6] == list(range(18, 32, 2))
+    assert seen[7] == [10, 12, 26, 28, 30]
+    assert cscv(values, 4).to_dict() == cscv(values, 4, purge=0).to_dict()
+    np.testing.assert_allclose(
+        cscv(values, 4, purge=1).is_perf, cscv(values, 4, _sharpe, purge=1).is_perf
+    )
+
+
+@pytest.mark.parametrize("purge", [-1, 1.5, True, 4])
+def test_invalid_or_excessive_purge(purge: int) -> None:
+    with pytest.raises(ValueError, match="purge"):
+        cscv(np.arange(32).reshape(16, 2), 4, purge=purge)

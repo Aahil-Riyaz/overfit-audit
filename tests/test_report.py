@@ -81,7 +81,9 @@ def test_audit_pure_noise_and_extra_n_trials() -> None:
     df = pd.DataFrame(data, columns=[f"v{i}" for i in range(15)])
 
     res_base = audit(df, n_boot=400, pbo_blocks=8, seed=0)
-    res_more = audit(df, n_trials=300, n_boot=400, pbo_blocks=8, seed=0)
+    res_more = audit(
+        df, n_trials=300, sr_variance=res_base.dsr.sr_variance, n_boot=400, pbo_blocks=8, seed=0
+    )
 
     assert res_more.n_observed_trials == 15
     assert res_more.n_trials == 300
@@ -135,6 +137,17 @@ def test_audit_rejects_out_of_range_position_even_if_it_is_a_label() -> None:
 
     with pytest.raises(ValueError, match="selected index 7 is out of range"):
         audit(df, selected=7, n_boot=50, pbo_blocks=4, seed=0)
+
+
+@pytest.mark.parametrize("rows", [248, 249, 250])
+def test_markdown_reports_dropped_pbo_rows(rows: int) -> None:
+    data = np.random.default_rng(42).normal(size=(rows, 3))
+    result = audit(data, n_boot=50, pbo_blocks=8, seed=42)
+    line = next(line for line in result.to_markdown().splitlines() if "PBO (CSCV)" in line)
+    if rows % 8:
+        assert f"oldest rows dropped = {rows % 8}" in line
+    else:
+        assert "rows dropped" not in line
 
 
 def test_audit_skips_pbo_when_short_or_single_column() -> None:
@@ -252,3 +265,12 @@ def test_small_sample_warning_leaves_p_values_unchanged() -> None:
     assert res.reality_check == rc
     assert res.spa == sp
     assert res.stepm.to_dict() == st.to_dict()
+
+
+def test_nonfinite_json_values_match_lookahead() -> None:
+    from overfit_audit.lookahead import _json_value
+    from overfit_audit.report import _json_label
+
+    for encode in (_json_label, _json_value):
+        values = (float("nan"), float("inf"), float("-inf"), 2.5)
+        assert encode(values) == [None, "inf", "-inf", 2.5]

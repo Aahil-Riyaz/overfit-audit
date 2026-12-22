@@ -113,12 +113,14 @@ def garch11(
     df: float = 5.0,
     seed: int | np.random.Generator | None = None,
 ) -> np.ndarray:
-    """Draw zero-mean returns from a Student-t GARCH(1,1) model.
+    """Draw returns from a Student-t GARCH(1,1) model of log returns.
 
-    Returns are ``r[t] = sqrt(h[t]) * z[t]``, with conditional variance
-    ``h[t] = omega + alpha * r[t-1]**2 + beta * h[t-1]`` and initial variance
+    Log returns are ``x[t] = sqrt(h[t]) * z[t]``, with conditional variance
+    ``h[t] = omega + alpha * x[t-1]**2 + beta * h[t-1]`` and initial variance
     ``omega / (1 - alpha - beta)``. Each ``z[t]`` is a Student-t draw scaled
-    by ``sqrt((df - 2) / df)`` to give unit variance.
+    by ``sqrt((df - 2) / df)`` to give unit variance. The function returns
+    simple returns ``exp(x[t]) - 1``, which are always above ``-1``, so a
+    price path built from them stays positive however heavy the tails.
 
     Parameters
     ----------
@@ -139,7 +141,7 @@ def garch11(
     Returns
     -------
     numpy.ndarray
-        Simple returns of shape ``(n_obs,)``.
+        Simple returns of shape ``(n_obs,)``, each greater than ``-1``.
 
     References
     ----------
@@ -172,7 +174,7 @@ def garch11(
         multiplier[span:] *= multiplier[:-span]
         span *= 2
 
-    return np.sqrt(variance) * innovations
+    return np.expm1(np.sqrt(variance) * innovations)
 
 
 def block_bootstrap(
@@ -849,7 +851,7 @@ def _draw_entries_validated(
     n_sims: int,
     seed: int | np.random.Generator | None,
     order: np.ndarray | None = None,
-) -> np.ndarray:
+) -> tuple[np.ndarray, int]:
     n_bars = len(price_index)
     if order is None:
         order = _canonical_order(entries, max_bars)
@@ -859,7 +861,7 @@ def _draw_entries_validated(
     drawn[:, order] = rng.integers(
         lo[order], hi[order], size=(n_sims, entries.size), dtype=np.int64
     )
-    return drawn
+    return drawn, int((hi - lo).min())
 
 
 def _candidate_bounds(
@@ -916,11 +918,11 @@ def _candidate_bounds(
 
 def _trade_statistic(r: np.ndarray, statistic: str) -> np.ndarray:
     if statistic == "mean_r":
-        return np.mean(r, axis=-1, dtype=np.float64)
+        return np.asarray(np.mean(r, axis=-1, dtype=np.float64))
     if statistic == "total_r":
-        return np.sum(r, axis=-1, dtype=np.float64)
+        return np.asarray(np.sum(r, axis=-1, dtype=np.float64))
     if statistic == "sharpe_r":
-        mean = np.mean(r, axis=-1, dtype=np.float64)
+        mean = np.asarray(np.mean(r, axis=-1, dtype=np.float64))
         is_constant = np.min(r, axis=-1) == np.max(r, axis=-1)
         std = np.std(r, axis=-1, ddof=1, dtype=np.float64)
         zero_std = is_constant | (std == 0.0)
@@ -962,6 +964,9 @@ class TradeNull:
         Number of simulated random-entry histories.
     n_trades : int
         Number of trades in each history.
+    min_candidates : int or None
+        Smallest number of eligible entry bars for any trade. A value of one
+        means at least one entry cannot move across simulations.
     null_values : numpy.ndarray
         Simulated statistics of shape ``(n_sims,)``. Omitted from
         :meth:`to_dict`.
@@ -980,6 +985,7 @@ class TradeNull:
     n_sims: int
     n_trades: int
     null_values: np.ndarray
+    min_candidates: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-safe summary dictionary without ``null_values``.
@@ -1002,6 +1008,7 @@ class TradeNull:
             "share_better": self.share_better,
             "n_sims": self.n_sims,
             "n_trades": self.n_trades,
+            "min_candidates": self.min_candidates,
         }
 
 
@@ -1026,6 +1033,11 @@ def simulate_trades(
     bars, the trade exits at ``close[i + max_bars]`` with
     ``R = side * (close[i + max_bars] / e - 1) / stop``. Round-trip fractional
     cost is subtracted as ``R_net = R - cost / stop``.
+
+    There is no open price, so a bar that gaps through the stop still fills
+    at the stop level with ``R = -1``. Real fills after a gap are worse, so
+    results can look better than live trading. Each trade is valued on its
+    own: overlapping trades all count, with no capital or position limit.
 
     Parameters
     ----------
@@ -1146,7 +1158,10 @@ def draw_entries(
 
     entries = _parse_entries(frame["entry"], frame.index, idx)
     max_bars = _parse_max_bars(frame["max_bars"], frame.index)
-    return _draw_entries_validated(entries, max_bars, frame.index, idx, valid_window, n_sims, seed)
+    draws, _ = _draw_entries_validated(
+        entries, max_bars, frame.index, idx, valid_window, n_sims, seed
+    )
+    return draws
 
 
 def random_trade_null(
@@ -1238,7 +1253,7 @@ def random_trade_null(
     _check_trade_room(entries, max_bars, frame.index, n_bars)
 
     order = _trade_order(entries, sides, stops, targets, max_bars)
-    sim_entries = _draw_entries_validated(
+    sim_entries, min_candidates = _draw_entries_validated(
         entries, max_bars, frame.index, price_index, valid_window, n_sims, seed, order
     )
 
@@ -1302,4 +1317,5 @@ def random_trade_null(
         n_sims=n_sims,
         n_trades=n_trades,
         null_values=null_values,
+        min_candidates=min_candidates,
     )

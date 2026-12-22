@@ -3,7 +3,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from overfit_audit._resample import as_rng, stationary_bootstrap_indices
+from overfit_audit._resample import _index_batches, as_rng, stationary_bootstrap_indices
 
 
 def test_shape_range_and_determinism() -> None:
@@ -38,3 +38,14 @@ def test_as_rng_passes_generators_through() -> None:
     g = np.random.default_rng(0)
     assert as_rng(g) is g
     assert isinstance(as_rng(5), np.random.Generator)
+
+
+@pytest.mark.parametrize("batch_size", [1, 3, 7, 10])
+def test_batches_preserve_draws_and_rng_state(batch_size: int) -> None:
+    rng = as_rng(42)
+    reference = as_rng(42)
+    batches = list(_index_batches(13, 7, 3.5, rng, batch_size))
+    assert max(map(len, batches)) <= batch_size
+    expected = stationary_bootstrap_indices(13, 7, 3.5, reference)
+    np.testing.assert_array_equal(np.concatenate(batches), expected)
+    np.testing.assert_array_equal(rng.random(10), reference.random(10))

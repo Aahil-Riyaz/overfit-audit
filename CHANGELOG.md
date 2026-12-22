@@ -7,6 +7,106 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-22
+
+One change can stop code that ran before: `audit()` with `n_trials` larger than the number of return columns now
+needs `sr_variance`. Compute it from the Sharpe ratios of all trials, not only the ones you pass.
+
+### Fixed
+
+- `audit()` refuses a subset of a larger search unless `sr_variance` from all
+  trials is given, so the DSR is no longer inflated when only the best trials
+  are passed. `docs/sharpe.md` shows how to get the variance.
+
+### Changed
+
+- The package version is set in one place, `src/overfit_audit/__init__.py`; `pyproject.toml` reads it at build time, and the release workflow checks the tag against the built wheel.
+- CI pins every GitHub Action to a commit, checks out without saved credentials, lints the workflows with zizmor, type-checks with mypy and reports test coverage.
+
+## [0.4.0] - 2026-12-18
+
+### Added
+
+- `random_trade_null` reports `min_candidates`, the smallest entry window across trades.
+- `cscv(..., purge=k)` excludes k bars on each side of each boundary between sample halves.
+- `WalkForward.split` and `CombinatorialPurgedKFold.split` take a `label_end`
+  argument, the last row each label uses, and remove training rows whose label
+  span overlaps a test label span. This works next to the fixed-row `purge`.
+- `effective_n(..., bias_correction=True)` corrects the eigenvalue count for
+  the upward bias of sample correlations. Pass `bias_correction=False` for the
+  earlier uncorrected count.
+- `overfit_audit.trials.benjamini_hochberg` adjusts a family of per-trial
+  p-values for false discovery rate control. It keeps the input order and
+  rejects values outside [0, 1].
+
+### Changed
+
+- `check_warmup` accepts seeded sampling with `n_starts` and compares duplicate starts once.
+- `sharpe_ratio` requires three observations. Sharpe and CSCV reject nearly constant returns.
+- Bootstrap means draw indices in bounded batches, preserving seeded results and generator state.
+- `WalkForward` now rejects `purge >= train_size` instead of yielding an empty training window.
+- `effective_n` with `method="eigen"` now corrects squared sample correlations
+  for their small-sample bias, so independent trials count as close to their
+  number even with short histories (before, 250 trials over 250 rows counted as
+  about half). The secondary DSR in `audit()` uses this count, so it can change.
+- `reality_check`, `spa` and `stepm` match a pandas benchmark to pandas returns
+  by index label rather than by position, and refuse indexes with different
+  labels.
+- CI tests the oldest dependency versions `pyproject.toml` allows (Python 3.10 with numpy 1.24,
+  scipy 1.10, pandas 2.0 and arch 7.0) and pandas 3 on Python 3.13.
+- SECURITY.md describes what the Claude Code plugin skills do and run.
+- `nulls.garch11` now runs the GARCH recursion on log returns and returns
+  simple returns `exp(x) - 1`, so no return falls below -100% and price paths
+  stay positive with heavy tails or high volatility. Draws for a given seed
+  differ slightly from earlier versions.
+- `check_future_perturbation` scales each future row by one factor instead of
+  each cell by its own, so OHLC order within a row is kept, and numeric
+  columns keep their dtype (integers are rounded and clipped to their range).
+- The stationary bootstrap builds its resample indices in place, which cuts
+  their peak memory by about half. Draws for a given seed are unchanged.
+- When CSCV drops the oldest rows to fit whole blocks, the Markdown report
+  says how many next to the PBO estimate (`oldest rows dropped = N`).
+- Package metadata lists Python 3.10 to 3.13 as supported versions.
+
+### Fixed
+
+- Both time-series splitters accept targets and groups in `get_n_splits`, so scikit-learn's
+  `GridSearchCV` and `RandomizedSearchCV` can use them as `cv`.
+- `check_truncation`, `check_future_perturbation` and `check_warmup` report `n_compared` as a plain
+  `int` on every pandas version. On pandas 2.0 it was a NumPy integer, so
+  `json.dumps(report.to_dict())` failed.
+- The Freqtrade adapter refuses a `latest_backtest` pointer that is absolute
+  or leads outside the pointer's directory, and refuses export files and
+  `.zip` members larger than `MAX_EXPORT_BYTES` (1 GiB unpacked) before
+  reading them into memory.
+- Report labels and look-ahead values use one JSON form for non-finite
+  numbers: NaN becomes `null` and infinities become `"inf"` or `"-inf"`.
+  Labels that are NaN or NumPy floats no longer break `to_dict()`.
+
+### Documentation
+
+- `simulate_trades` docs say that a gap through the stop still fills at the
+  stop level, and that overlapping trades are all counted, so results can look
+  better than live trading.
+- Clarify that `StepMResult.critical_values` follows step order, including a
+  possible final stopping step, and test the mapping. (#52)
+- A reproducible point-in-time audit cookbook in
+  `examples/point_in_time_cookbook/`.
+- Docs explain MinTRL, the PBO rank convention and the sample variance used,
+  and why automatic bootstrap block lengths can be short.
+- The offline Freqtrade demo covers 96 days across four synthetic trials and
+  aligns returns to a verified coverage window.
+- The README lists all related tools.
+- `examples/plots.py` draws a histogram of the quickstart's CSCV rank logits
+  without a display, marking the out-of-sample median, PBO and split count, and
+  `docs/pbo.md` explains it. Matplotlib stays optional.
+
+### Project
+
+- Issue forms, a pull request template, a governance document, a weekly
+  Dependabot check for GitHub Actions, a pinned PyPI publish action, a current
+  status section in the roadmap and a CONTRIBUTORS.md file.
+
 ## [0.3.0] - 2026-12-16
 
 ### Changed
@@ -129,7 +229,9 @@ First public release.
 - Module documentation under `docs/`, quick-start example
   `examples/quickstart.py`, `CONTRIBUTING.md`, and `CITATION.cff`.
 
-[Unreleased]: https://github.com/javadzareei/overfit-audit/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/javadzareei/overfit-audit/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/javadzareei/overfit-audit/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/javadzareei/overfit-audit/releases/tag/v0.4.0
 [0.3.0]: https://github.com/javadzareei/overfit-audit/releases/tag/v0.3.0
 [0.2.2]: https://github.com/javadzareei/overfit-audit/releases/tag/v0.2.2
 [0.2.1]: https://github.com/javadzareei/overfit-audit/releases/tag/v0.2.1

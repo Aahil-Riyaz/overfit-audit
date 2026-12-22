@@ -14,6 +14,7 @@ from arch.bootstrap import optimal_block_length as arch_optimal_block_length
 from scipy.signal import lfilter
 
 from overfit_audit import _resample
+from overfit_audit import bootstrap as bootstrap_mod
 from overfit_audit.bootstrap import (
     RealityCheckResult,
     SPAResult,
@@ -177,6 +178,21 @@ def test_stepm_agrees_with_arch_on_stepwise_discoveries() -> None:
         )
 
 
+def test_stepm_critical_values_follow_step_order(monkeypatch: pytest.MonkeyPatch) -> None:
+    returns = pd.DataFrame(
+        [[1.0, 2.0, 3.0], [2.0, 3.0, 4.0], [3.0, 4.0, 5.0]],
+        columns=["first", "second", "third"],
+    )
+    observed = np.array([6.0, 4.0, 1.0])
+    draws = np.tile([5.0, 3.0, 2.0], (4, 1))
+    monkeypatch.setattr(bootstrap_mod, "_studentized", lambda *_args: (observed, draws))
+
+    result = stepm(returns, alpha=0.25, n_boot=4, mean_block=1.0)
+
+    assert result.superior_trials == ["first", "second"]
+    assert result.critical_values == [5.0, 3.0, 2.0]
+
+
 BootstrapTest = Callable[..., RealityCheckResult | SPAResult | StepMResult]
 
 
@@ -239,3 +255,40 @@ def test_constant_differential_among_real_trials_is_refused(test: BootstrapTest)
     with_copy = np.column_stack([losing, bench])
     with pytest.raises(ValueError, match="identical to the benchmark"):
         test(with_copy, benchmark=bench)
+
+
+@pytest.mark.parametrize("test", [reality_check, spa, stepm])
+def test_pandas_benchmark_is_aligned_by_index(test: BootstrapTest) -> None:
+    rng = np.random.default_rng(147)
+    dates = pd.date_range("2024-01-01", periods=60, freq="D")
+    benchmark = pd.Series(rng.normal(size=60), index=dates)
+    returns = pd.DataFrame(rng.normal(size=(60, 2)), index=dates, columns=["a", "b"])
+
+    in_order = test(returns, benchmark=benchmark, n_boot=40, seed=5)
+    shuffled_benchmark = benchmark.sample(frac=1.0, random_state=3)
+    shuffled = test(returns, benchmark=shuffled_benchmark, n_boot=40, seed=5)
+    assert shuffled == in_order
+
+    with pytest.raises(ValueError, match="benchmark index does not match"):
+        test(returns, benchmark=benchmark.shift(1, freq="D"), n_boot=40, seed=5)
+    # Without an index on both sides, values are matched by position.
+    positional = test(returns.to_numpy(), benchmark=benchmark.to_numpy(), n_boot=40, seed=5)
+    assert positional.mean_block == in_order.mean_block
+
+
+def test_spa_long_run_variance_equals_hansens_non_circular_form() -> None:
+    rng = np.random.default_rng(151)
+    noise = rng.normal(size=120)
+    differential = 0.4 + lfilter([1], [1, -0.5], noise)
+    mean_block = 4.0
+    n_obs = differential.size
+    centered = differential - differential.mean()
+    gammas = np.array([centered[: n_obs - h] @ centered[h:] / n_obs for h in range(n_obs)])
+    lags = np.arange(1, n_obs)
+    q = 1.0 - 1.0 / mean_block
+    weights = (1.0 - lags / n_obs) * q**lags + (lags / n_obs) * q ** (n_obs - lags)
+    variance = gammas[0] + 2.0 * np.sum(weights * gammas[1:])
+
+    result = spa(differential, n_boot=20, mean_block=mean_block, seed=0)
+    expected = np.sqrt(n_obs) * differential.mean() / np.sqrt(variance)
+    assert result.statistic == pytest.approx(expected)

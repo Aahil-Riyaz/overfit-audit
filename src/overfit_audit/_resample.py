@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from copy import deepcopy
+
 import numpy as np
 
 __all__ = ["as_rng", "stationary_bootstrap_indices"]
@@ -34,11 +37,42 @@ def stationary_bootstrap_indices(
     if not mean_block >= 1.0:
         raise ValueError("mean_block must be >= 1")
     rng = as_rng(seed)
+    return _draw_indices(n_obs, n_boot, mean_block, rng, rng)
+
+
+def _index_batches(
+    n_obs: int, n_boot: int, mean_block: float, rng: np.random.Generator, batch_size: int
+) -> Iterator[np.ndarray]:
+    if n_boot <= batch_size:
+        yield stationary_bootstrap_indices(n_obs, n_boot, mean_block, rng)
+        return
+
+    # The original draw consumes all integer starts before any block decisions.
+    # Replay starts from a copy and advance the caller's RNG in bounded chunks.
+    starts = deepcopy(rng)
+    for offset in range(0, n_boot, batch_size):
+        rows = min(batch_size, n_boot - offset)
+        rng.integers(0, n_obs, size=(rows, n_obs), dtype=np.int64)
+    for offset in range(0, n_boot, batch_size):
+        rows = min(batch_size, n_boot - offset)
+        yield _draw_indices(n_obs, rows, mean_block, starts, rng)
+
+
+def _draw_indices(
+    n_obs: int,
+    n_boot: int,
+    mean_block: float,
+    starts: np.random.Generator,
+    rng: np.random.Generator,
+) -> np.ndarray:
     p_new = 1.0 / float(mean_block)
-    starts = rng.integers(0, n_obs, size=(n_boot, n_obs))
+    # Fill the block starts in place so peak memory is one int64 index array
+    # plus one boolean array, with the same draws as before.
+    idx = starts.integers(0, n_obs, size=(n_boot, n_obs), dtype=np.int64)
     new_block = rng.random((n_boot, n_obs)) < p_new
-    idx = np.empty((n_boot, n_obs), dtype=np.int64)
-    idx[:, 0] = starts[:, 0]
+    following = np.empty(n_boot, dtype=np.int64)
     for t in range(1, n_obs):
-        idx[:, t] = np.where(new_block[:, t], starts[:, t], (idx[:, t - 1] + 1) % n_obs)
+        np.add(idx[:, t - 1], 1, out=following)
+        following[following == n_obs] = 0
+        np.copyto(idx[:, t], following, where=~new_block[:, t])
     return idx

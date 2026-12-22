@@ -1,10 +1,13 @@
 [build-system]
-requires = ["hatchling>=1.24"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "src/overfit_audit/__init__.py"
 
 [project]
 name = "overfit-audit"
-version = "0.3.0"
+dynamic = ["version"]
 description = "Statistical checks for backtest overfitting: deflated Sharpe, PBO, SPA/StepM, purged walk-forward, look-ahead audits and null-model calibration."
 readme = "README.md"
 license = "MIT"
@@ -18,6 +21,10 @@ classifiers = [
     "Intended Audience :: Science/Research",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Office/Business :: Financial :: Investment",
     "Topic :: Scientific/Engineering :: Mathematics",
 ]
@@ -31,7 +38,7 @@ Changelog = "https://github.com/javadzareei/overfit-audit/blob/main/CHANGELOG.md
 
 [project.optional-dependencies]
 test = ["pytest>=7", "arch>=7"]
-dev = ["pytest>=7", "arch>=7", "ruff>=0.5", "mypy>=1.8"]
+dev = ["pytest>=7", "pytest-cov>=4", "arch>=7", "ruff>=0.5", "mypy>=1.8"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/overfit_audit"]
@@ -43,6 +50,16 @@ exclude = ["tools", "docs/reviews", "docs/reports", "docs/briefs", "reviews", "A
 testpaths = ["tests"]
 addopts = "-ra"
 markers = ["slow: Monte Carlo tests that take more than a few seconds"]
+
+[tool.mypy]
+python_version = "3.10"
+files = ["src/overfit_audit"]
+
+[[tool.mypy.overrides]]
+# pandas and scipy ship without type information unless pandas-stubs and
+# scipy-stubs are installed; their calls are checked as Any.
+module = ["pandas", "pandas.*", "scipy", "scipy.*"]
+ignore_missing_imports = true
 
 [tool.ruff]
 line-length = 100

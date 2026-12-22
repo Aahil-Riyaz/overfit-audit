@@ -11,6 +11,16 @@ import pytest
 from overfit_audit.splits import CombinatorialPurgedKFold, WalkForward
 
 
+@pytest.mark.parametrize("cv", [WalkForward(4, 2), CombinatorialPurgedKFold(4, 2)])
+def test_get_n_splits_accepts_targets_and_groups(
+    cv: WalkForward | CombinatorialPurgedKFold,
+) -> None:
+    X = np.arange(12).reshape(-1, 1)
+    y = np.arange(12)
+    groups = np.repeat([0, 1, 2], 4)
+    assert cv.get_n_splits(X, y, groups=groups) == len(list(cv.split(X, y, groups)))
+
+
 @pytest.mark.parametrize("anchored", [False, True])
 @pytest.mark.parametrize("step", [None, 1, 4, 8])
 def test_walk_forward_windows(anchored: bool, step: int | None) -> None:
@@ -33,14 +43,21 @@ def test_walk_forward_windows(anchored: bool, step: int | None) -> None:
             assert np.intersect1d(train, test).size == 0
 
 
-def test_walk_forward_uses_positions_and_allows_an_empty_purged_window() -> None:
+def test_walk_forward_uses_positions_and_retains_one_training_row() -> None:
     X = pd.DataFrame({"value": range(6)}, index=pd.date_range("2020-01-01", periods=6))
-    cv = WalkForward(2, 2, anchored=True, purge=2)
+    cv = WalkForward(2, 2, anchored=True, purge=1)
     first, second = cv.split(X, y=np.ones(len(X)), groups=np.zeros(len(X)))
-    np.testing.assert_array_equal(first[0], [])
+    np.testing.assert_array_equal(first[0], [0])
     np.testing.assert_array_equal(first[1], [2, 3])
-    np.testing.assert_array_equal(second[0], [0, 1])
+    np.testing.assert_array_equal(second[0], [0, 1, 2])
     np.testing.assert_array_equal(second[1], [4, 5])
+
+
+@pytest.mark.parametrize("anchored", [False, True])
+@pytest.mark.parametrize("purge", [2, 3])
+def test_walk_forward_rejects_empty_training_windows(anchored: bool, purge: int) -> None:
+    with pytest.raises(ValueError, match="purge must be smaller than train_size"):
+        WalkForward(2, 2, anchored=anchored, purge=purge)
 
 
 def test_walk_forward_validates_size_parameters() -> None:
@@ -134,3 +151,75 @@ def test_walk_forward_requires_real_bool_anchored(anchored: object) -> None:
 def test_walk_forward_accepts_bool_anchored(anchored: bool) -> None:
     wf = WalkForward(5, 5, anchored=anchored)
     assert wf.anchored is bool(anchored)
+
+
+def _overlapping_label_ends(n_obs: int, seed: int) -> np.ndarray:
+    rng = np.random.default_rng(seed)
+    rows = np.arange(n_obs)
+    return np.minimum(rows + rng.integers(0, 5, size=n_obs), n_obs - 1)
+
+
+def _spans_overlap(ends: np.ndarray, train_row: int, test: np.ndarray) -> bool:
+    return any(train_row <= ends[j] and j <= ends[train_row] for j in test)
+
+
+@pytest.mark.parametrize("anchored", [False, True])
+@pytest.mark.parametrize("purge", [0, 1])
+def test_walk_forward_label_end_purge_drops_exactly_overlapping_rows(
+    anchored: bool, purge: int
+) -> None:
+    n_obs = 40
+    ends = _overlapping_label_ends(n_obs, seed=11)
+    cv = WalkForward(8, 4, anchored=anchored, purge=purge)
+    X = np.zeros(n_obs)
+
+    for (train, test), (plain_train, plain_test) in zip(
+        cv.split(X, label_end=ends), cv.split(X), strict=True
+    ):
+        np.testing.assert_array_equal(test, plain_test)
+        expected = [i for i in plain_train if not _spans_overlap(ends, i, test)]
+        np.testing.assert_array_equal(train, expected)
+
+
+@pytest.mark.parametrize(("purge", "embargo"), [(0, 0), (1, 2)])
+def test_cpkf_label_end_purge_drops_exactly_overlapping_rows(purge: int, embargo: int) -> None:
+    n_obs = 42
+    ends = _overlapping_label_ends(n_obs, seed=13)
+    cv = CombinatorialPurgedKFold(n_groups=6, n_test_groups=2, purge=purge, embargo=embargo)
+    X = np.zeros(n_obs)
+
+    for (train, test), (plain_train, plain_test) in zip(
+        cv.split(X, label_end=ends), cv.split(X), strict=True
+    ):
+        np.testing.assert_array_equal(test, plain_test)
+        expected = [i for i in plain_train if not _spans_overlap(ends, i, test)]
+        np.testing.assert_array_equal(train, expected)
+
+
+def test_label_end_equal_to_the_row_changes_nothing() -> None:
+    X = np.zeros(30)
+    ends = np.arange(30)
+    for cv in (WalkForward(6, 3, purge=1), CombinatorialPurgedKFold(5, 2, embargo=1)):
+        for (train, test), (plain_train, plain_test) in zip(
+            cv.split(X, label_end=ends), cv.split(X), strict=True
+        ):
+            np.testing.assert_array_equal(train, plain_train)
+            np.testing.assert_array_equal(test, plain_test)
+
+
+@pytest.mark.parametrize(
+    ("label_end", "message"),
+    [
+        (np.arange(9), "one entry per row"),
+        (np.arange(10).reshape(5, 2), "one-dimensional"),
+        (np.arange(10, dtype=float), "integer row positions"),
+        (np.ones(10, dtype=bool), "integer row positions"),
+        (np.r_[np.arange(9), 8], "between i and len"),
+        (np.r_[np.arange(9), 10], "between i and len"),
+    ],
+)
+def test_label_end_is_validated(label_end: np.ndarray, message: str) -> None:
+    X = np.zeros(10)
+    for cv in (WalkForward(3, 2), CombinatorialPurgedKFold(5, 2)):
+        with pytest.raises(ValueError, match=message):
+            next(cv.split(X, label_end=label_end))

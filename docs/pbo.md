@@ -1,5 +1,11 @@
 # Probability of backtest overfitting
 
+Use `cscv(returns, n_blocks=8, purge=2)` to remove two observations on
+each side of every transition between training and test blocks. Adjacent
+blocks in the same half are kept together. Choose a gap that leaves at
+least two rows per half in every split. The default `purge=0` keeps all
+retained rows.
+
 `cscv(returns, n_blocks=16, metric="sharpe")` estimates how often the trial
 selected in sample ranks at or below the median out of sample. The return
 matrix has periods in rows, ordered oldest first, and trials in columns.
@@ -10,7 +16,11 @@ labels in `trial_names`.
 
 With `T` periods and an even number of blocks `S = n_blocks`, the function
 drops the oldest `T mod S` rows, then divides the remainder into `S` equal
-contiguous blocks. Choose at least four blocks and supply at least one row
+contiguous blocks. When CSCV drops any rows, the Markdown report includes
+the count alongside the PBO estimate. For example, with 250 periods and
+eight blocks, CSCV drops the first two periods and uses the remaining 248.
+
+Choose at least four blocks and supply at least one row
 per block. Each of the `C(S, S/2)` combinations assigns half the blocks to
 the in-sample set and uses the remaining blocks out of sample.
 
@@ -61,6 +71,23 @@ negative out-of-sample score.
 - More blocks increase the number of splits quickly and make each block
   shorter. A constant trial within any half-sample makes its Sharpe ratio
   undefined and raises a validation error.
+
+## Plot the rank logits
+
+From the repository root, after installing `overfit-audit`, install
+Matplotlib for this example and run:
+
+```bash
+python -m pip install matplotlib
+python examples/plots.py --output pbo-logits.png
+```
+
+The script uses the seeded synthetic returns from the quickstart. It writes
+one PNG without opening a window. The dashed line marks logit zero, where
+the selected trial ranks at the out-of-sample median. The title shows the
+PBO returned by `cscv` and its split count, computed from the individual
+logits rather than the histogram bins. For example, with logits
+`[-1, 0, 1]`, two of the three count toward PBO, including the exact zero.
 
 ## Reference
 
