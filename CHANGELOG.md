@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.5.0] - 2026-12-21
+## [0.5.0] - 2026-12-22
 
 One change can stop code that ran before: `audit()` with `n_trials` larger than the number of return columns now
 needs `sr_variance`. Compute it from the Sharpe ratios of all trials, not only the ones you pass.
