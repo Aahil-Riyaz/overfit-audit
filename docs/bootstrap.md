@@ -63,6 +63,15 @@ differences favor the trial. If an outcome has zero forecast probability, its
 log loss is infinite; these tests require finite inputs, so decide how to handle
 zero probabilities before evaluation.
 
+Pick a benchmark that already knows the base rates, for example the share of each
+outcome in all earlier events. Equal probabilities for every outcome are too easy
+to beat when some outcomes are more common than others. A reader compared both on
+636 football matches with 12 Elo variants, using log loss averaged per matchday and
+the studentized SPA test. Against equal probabilities the p-value was 0.29. Against
+the base rates known before each match it was 0.93, and the best variant did worse
+than the benchmark on average: the search had mostly relearned that home teams win
+more often ([the reader's account](https://dev.to/keithwy1030/comment/40eln)).
+
 For multiple forecasts on the same day (for example, weather at different
 stations), average their score differences within each day. Use one time-ordered
 row per day and one column per trial. The bootstrap resamples whole rows, keeping
