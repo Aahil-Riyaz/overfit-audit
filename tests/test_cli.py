@@ -6,6 +6,7 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -181,6 +182,32 @@ def test_one_column_with_decimal_commas(tmp_path: Path) -> None:
     assert read_returns(str(path)).returns["best"].tolist() == [0.01, -0.02, 0.03]
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "ma(5,10,20);b\n0,01;0,02\n-0,02;0,03\n0,03;-0,01\n",
+        "date;ma(5,10);b\n2024-01-01;0,01;0,02\n2024-01-02;-0,02;0,03\n2024-01-03;0,03;-0,01\n",
+        "date;ma(5,10)\n2024-01-01;0,01\n2024-01-02;-0,02\n2024-01-03;0,03\n",
+        "date\tma(5,10)\n2024-01-01\t0,01\n2024-01-02\t-0,02\n2024-01-03\t0,03\n",
+    ],
+    ids=["no dates", "dates", "one column", "tabs"],
+)
+def test_unquoted_names_with_commas_next_to_decimal_commas(text: str, tmp_path: Path) -> None:
+    path = tmp_path / "trials.csv"
+    path.write_text(text, encoding="utf-8")
+    returns = read_returns(str(path)).returns
+    assert str(returns.columns[0]).startswith("ma(5,10")
+    assert returns.iloc[:, 0].tolist() == [0.01, -0.02, 0.03]
+
+
+@pytest.mark.parametrize("date_format", ["%d %b %Y", "%b %d %Y", "%d-%b-%y"])
+def test_file_that_starts_in_may(date_format: str, tmp_path: Path) -> None:
+    frame = noise()
+    frame.index = pd.date_range("2024-05-20", periods=len(frame), name="date")
+    table = read_returns(save(frame, tmp_path, date_format=date_format))
+    np.testing.assert_allclose(table.returns.to_numpy(), frame.to_numpy())
+
+
 def test_large_files_say_that_they_take_time(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -235,6 +262,19 @@ def test_broken_files(
     path = tmp_path / "broken.csv"
     path.write_text(text, encoding="utf-8")
     assert message in refused(capsys, str(path), "--n-trials", "1")
+
+
+@pytest.mark.parametrize("values", ["returns", "equity"])
+@pytest.mark.parametrize("sep", ["-", "/", "."])
+def test_unsorted_dates_are_not_read_day_first(sep: str, values: Any, tmp_path: Path) -> None:
+    # Read as year, day, month these three would be in order: 2 Jan, 1 Feb, 3 Mar.
+    dates = [sep.join(date) for date in (("2024", "02", "01"), ("2024", "01", "02"))]
+    dates.append(sep.join(("2024", "03", "03")))
+    path = tmp_path / "unsorted.csv"
+    rows = "".join(f"{date},{value}\n" for date, value in zip(dates, (1.1, 1.0, 1.2), strict=True))
+    path.write_text("date,a\n" + rows, encoding="utf-8")
+    with pytest.raises(ValueError, match="not in order of time"):
+        read_returns(str(path), values=values)
 
 
 def test_missing_header(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
