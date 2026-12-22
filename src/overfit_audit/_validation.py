@@ -12,7 +12,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-__all__ = ["as_p_values_1d", "as_returns_1d", "as_returns_2d"]
+__all__ = ["as_p_values_1d", "as_returns_1d", "as_returns_2d", "looks_like_levels"]
 
 
 # Relative to the mean so changing return units does not change the decision.
@@ -81,3 +81,19 @@ def as_p_values_1d(p_values: ArrayLike) -> NDArray[np.float64]:
     if not np.all(np.isfinite(values)) or np.any((values < 0) | (values > 1)):
         raise ValueError("p_values must be finite and in [0, 1]")
     return values.astype(np.float64, copy=False)
+
+
+def looks_like_levels(values: np.ndarray) -> bool:
+    """Say whether one column looks like account values or prices instead of returns.
+
+    Two signs, each far outside what returns do: every value is positive with a
+    median above 0.5 (a gain of 50 % in a typical period), or, from 60 values
+    on, a correlation above 0.75 between each value and the next.
+    """
+    if values.min() > 0 and float(np.median(values)) > 0.5:
+        return True
+    if values.size < 60:
+        return False
+    centred = values - values.mean()
+    total = float(centred @ centred)
+    return total > 0 and float(centred[1:] @ centred[:-1]) / total > 0.75
