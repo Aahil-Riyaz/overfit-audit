@@ -40,7 +40,11 @@ Save a CSV file with one row per period and one column for every variant you tri
 date,fast5_slow50,fast5_slow100,fast10_slow50
 2024-01-02,0.0041,0.0000,-0.0012
 2024-01-03,-0.0020,0.0035,0.0007
+...
 ```
+
+These are only the first lines. `audit()` needs at least 3 rows, warns below 30, and says something useful from a few
+hundred on.
 
 ```python
 import pandas as pd
