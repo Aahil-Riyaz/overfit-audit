@@ -240,7 +240,7 @@ def _write_output(*lines: str) -> None:
             and stat.S_ISFIFO(os.fstat(sys.stdout.fileno()).st_mode)
         ):
             raise
-        if sys.stdout is sys.__stdout__:
+        if sys.__stdout__ is not None and sys.stdout is sys.__stdout__:
             # Python will try to flush the buffered bytes again on exit.
             with open(os.devnull, "w") as sink:
                 os.dup2(sink.fileno(), sys.stdout.fileno())
