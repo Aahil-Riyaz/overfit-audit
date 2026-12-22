@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-22
+
+One change can stop code that ran before: `audit()` with `n_trials` larger than the number of return columns now
+needs `sr_variance`. Compute it from the Sharpe ratios of all trials, not only the ones you pass.
+
+### Fixed
+
+- `audit()` refuses a subset of a larger search unless `sr_variance` from all
+  trials is given, so the DSR is no longer inflated when only the best trials
+  are passed. `docs/sharpe.md` shows how to get the variance.
+
 ### Changed
 
 - The package version is set in one place, `src/overfit_audit/__init__.py`; `pyproject.toml` reads it at build time, and the release workflow checks the tag against the built wheel.
@@ -218,7 +229,8 @@ First public release.
 - Module documentation under `docs/`, quick-start example
   `examples/quickstart.py`, `CONTRIBUTING.md`, and `CITATION.cff`.
 
-[Unreleased]: https://github.com/javadzareei/overfit-audit/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/javadzareei/overfit-audit/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/javadzareei/overfit-audit/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/javadzareei/overfit-audit/releases/tag/v0.4.0
 [0.3.0]: https://github.com/javadzareei/overfit-audit/releases/tag/v0.3.0
 [0.2.2]: https://github.com/javadzareei/overfit-audit/releases/tag/v0.2.2
