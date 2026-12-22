@@ -26,6 +26,7 @@ def test_package_exports() -> None:
         "trials",
         "pbo",
         "bootstrap",
+        "costs",
         "splits",
         "lookahead",
         "nulls",

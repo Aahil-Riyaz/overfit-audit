@@ -293,9 +293,12 @@ def test_pandas_benchmark_is_aligned_by_index(test: BootstrapTest) -> None:
     shuffled_benchmark = benchmark.sample(frac=1.0, random_state=3)
     shuffled = test(returns, benchmark=shuffled_benchmark, n_boot=40, seed=5)
     assert shuffled == in_order
+    table = shuffled_benchmark.to_frame("benchmark")
+    assert test(returns, benchmark=table, n_boot=40, seed=5) == in_order
 
-    with pytest.raises(ValueError, match="benchmark index does not match"):
-        test(returns, benchmark=benchmark.shift(1, freq="D"), n_boot=40, seed=5)
+    for shifted in (benchmark.shift(1, freq="D"), benchmark.to_frame().shift(1, freq="D")):
+        with pytest.raises(ValueError, match="benchmark index does not match"):
+            test(returns, benchmark=shifted, n_boot=40, seed=5)
     # Without an index on both sides, values are matched by position.
     positional = test(returns.to_numpy(), benchmark=benchmark.to_numpy(), n_boot=40, seed=5)
     assert positional.mean_block == in_order.mean_block
