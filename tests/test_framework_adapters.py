@@ -95,7 +95,7 @@ def test_unclear_curves_are_refused(curves: Any, message: str) -> None:
 
 def test_unknown_align_is_refused() -> None:
     with pytest.raises(ValueError, match="align must be"):
-        returns_from_equity({"a": [1, 2, 3]}, align="outer")  # type: ignore[arg-type]
+        returns_from_equity({"a": [1, 2, 3]}, align="outer")
 
 
 def test_variants_that_never_traded_are_named_not_hidden() -> None:
@@ -190,7 +190,9 @@ class FakeBacktest:
             rng = np.random.default_rng(params["n1"] * 100 + params["n2"])
             equity = 10_000 * np.cumprod(1 + rng.normal(0, 0.01, len(self.index)))
         curve = pd.DataFrame({"Equity": equity, "DrawdownPct": 0.0}, index=self.index)
-        return {"Sharpe Ratio": 1.0, "_equity_curve": curve}
+        # Like the real one, which plots this when plot() gets no result.
+        self._results = {"Sharpe Ratio": 1.0, "_equity_curve": curve, "params": params}
+        return self._results
 
 
 def _heatmap() -> pd.Series:
@@ -233,7 +235,17 @@ def test_every_set_runs_once_and_becomes_a_column() -> None:
     pd.testing.assert_frame_equal(listed, table[["n1=5|n2=20"]])
 
 
+def test_the_last_result_of_the_backtest_stays() -> None:
+    # Otherwise plot() after an audit would draw the last variant of the search.
+    backtest = FakeBacktest()
+    best = backtest.run(n1=5, n2=20)
+    backtesting_py.returns_table(backtest, _heatmap())
+    assert backtest._results is best
+
+
 def test_backtesting_problems_name_the_variant() -> None:
+    with pytest.raises(ValueError, match="expected a list with one mapping per variant"):
+        backtesting_py.returns_table(FakeBacktest(), {"n1": 5, "n2": 20})
     with pytest.raises(ValueError, match="no parameter set"):
         backtesting_py.returns_table(FakeBacktest(), [])
     with pytest.raises(ValueError, match="'n1=5|n2=10' appear more than once"):

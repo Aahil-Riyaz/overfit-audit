@@ -9,6 +9,7 @@ Tested with backtesting.py 0.6.6.
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Iterable, Mapping
 from typing import Any
 
@@ -74,7 +75,8 @@ def returns_table(
     ``Backtest.optimize()`` keeps one number per parameter set, which is not enough
     for an audit. This function calls ``backtest.run(**params)`` for each set and
     reads the account value of every bar, so it takes about as long as the search
-    did on one processor.
+    did on one processor. ``backtest`` keeps the last result it had, so
+    ``backtest.plot()`` still draws the same run as before.
 
     Parameters
     ----------
@@ -97,14 +99,20 @@ def returns_table(
     Raises
     ------
     ValueError
-        If there is no parameter set, if one appears twice, if a run gives no
-        equity curve, or if an account was lost completely.
+        If there is no parameter set, if one appears twice, if ``params`` is a
+        single mapping instead of a list, if a run gives no equity curve, or if an
+        account was lost completely.
 
     References
     ----------
     backtesting.py, ``Backtest.run`` and ``Backtest.optimize``:
     https://kernc.github.io/backtesting.py/doc/backtesting/backtesting.html
     """
+    if isinstance(params, Mapping):
+        raise ValueError(
+            "expected a list with one mapping per variant, got a single mapping; put it in a "
+            "list if you really tried only one"
+        )
     sets: list[dict[str, Any]] = (
         params_from_heatmap(params)
         if isinstance(params, pd.Series)
@@ -115,9 +123,11 @@ def returns_table(
     names = [_variant_name(entry) for entry in sets]
     _refuse_repeats(list(names))
 
+    # run() stores its result on the object, and plot() draws the stored one.
+    runner = copy.copy(backtest)
     curves: dict[str, pd.Series] = {}
     for name, entry in zip(names, sets, strict=True):
-        stats = backtest.run(**entry)
+        stats = runner.run(**entry)
         try:
             curves[name] = stats["_equity_curve"]["Equity"]
         except (KeyError, TypeError):
