@@ -6,6 +6,8 @@ import pytest
 from overfit_audit import audit
 from overfit_audit.sharpe import deflated_sharpe_ratio
 
+pytestmark = pytest.mark.filterwarnings("ignore:StepM with n_boot:UserWarning")
+
 
 def test_audit_needs_full_search_variance_for_subset():
     base = np.random.default_rng(23).normal(0.003, 0.01, 200)

@@ -36,7 +36,7 @@ def main() -> None:
     daily, n_trials = load_demo()
     days = daily.shape[0]
     print(f"Synthetic fixture: {n_trials} Hyperopt epochs, {days} UTC days.\n")
-    print(audit(daily, n_trials=n_trials, n_boot=199, pbo_blocks=6, seed=0).to_markdown())
+    print(audit(daily, n_trials=n_trials, n_boot=1000, pbo_blocks=6, seed=0).to_markdown())
 
 
 if __name__ == "__main__":

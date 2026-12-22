@@ -41,8 +41,8 @@ def score_differences() -> dict[str, NDArray[np.float64]]:
 def main() -> None:
     """Print multiple-trial diagnostics for each loss separately."""
     for score, differences in score_differences().items():
-        rc = reality_check(differences, n_boot=499, seed=7)
-        step = stepm(differences, n_boot=499, seed=7)
+        rc = reality_check(differences, n_boot=1000, seed=7)
+        step = stepm(differences, n_boot=1000, seed=7)
         pbo = cscv(differences, n_blocks=8, metric=lambda rows: rows.mean(axis=0))
         print(f"{score}: {differences.shape[0]} days, {differences.shape[1]} trials")
         print(f"  Reality Check p-value: {rc.p_value:.3f}")
