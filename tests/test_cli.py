@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import warnings
@@ -101,6 +102,23 @@ def test_module_entry_point() -> None:
 
 
 # Output
+
+
+@pytest.mark.parametrize("options", [[], ["--json"], ["--markdown"]])
+def test_reader_closes_pipe_early(tmp_path: Path, options: list[str]) -> None:
+    path = save(noise(), tmp_path)
+    # Close the reader before the child can write, without racing a real head process.
+    reader, writer = os.pipe()
+    os.close(reader)
+    with os.fdopen(writer, "wb") as pipe:
+        done = subprocess.run(
+            [sys.executable, "-m", "overfit_audit", "audit", path, *options, *FAST],
+            stdout=pipe,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+    assert done.stderr == ""
+    assert done.returncode == 0
 
 
 def test_json_is_to_dict_and_markdown_is_to_markdown(

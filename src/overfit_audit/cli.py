@@ -9,8 +9,11 @@ from __future__ import annotations
 
 import argparse
 import difflib
+import errno
 import json
 import math
+import os
+import stat
 import sys
 import warnings
 from collections.abc import Sequence
@@ -158,7 +161,7 @@ def _write_example(path: str) -> None:
     # "x" refuses an existing file, so nobody loses data to a typo.
     with Path(path).open("x", encoding="utf-8", newline="") as handle:
         example_returns().to_csv(handle, lineterminator="\n")
-    print(
+    _write_output(
         f"Wrote {path}: made-up daily returns of 40 trading rules on a random walk.\n"
         "None of them has any skill. See what the audit says about the best one:\n\n"
         f"  overfit-audit audit {path} --periods-per-year 252"
@@ -228,6 +231,24 @@ def _heading(args: argparse.Namespace, table: ReturnsTable, report: AuditReport)
     )
 
 
+def _write_output(*lines: str) -> None:
+    """Flush here so a closed pipe is handled before interpreter shutdown."""
+    try:
+        print(*lines, sep="\n", flush=True)
+    except OSError as error:
+        # Windows can report EINVAL for a pipe whose reader has gone away.
+        if not isinstance(error, BrokenPipeError) and not (
+            sys.platform == "win32"
+            and error.errno == errno.EINVAL
+            and stat.S_ISFIFO(os.fstat(sys.stdout.fileno()).st_mode)
+        ):
+            raise
+        if sys.__stdout__ is not None and sys.stdout is sys.__stdout__:
+            # Python will try to flush the buffered bytes again on exit.
+            with open(os.devnull, "w") as sink:
+                os.dup2(sink.fileno(), sys.stdout.fileno())
+
+
 def _audit(args: argparse.Namespace) -> None:
     table = read_returns(
         args.file, index_col=args.index_col, values=args.values, drop_flat=args.drop_flat
@@ -259,10 +280,12 @@ def _audit(args: argparse.Namespace) -> None:
             values="returns",  # read_returns has already refused or converted account values
         )
     if not (args.json or args.markdown):
-        print(_heading(args, table, report))
-        print()
-        print(report.explain(periods_per_year=args.periods_per_year))
-        print(f"\nAll numbers: --markdown or --json. Guide: {_DOCS}")
+        _write_output(
+            _heading(args, table, report),
+            "",
+            report.explain(periods_per_year=args.periods_per_year),
+            f"\nAll numbers: --markdown or --json. Guide: {_DOCS}",
+        )
         return
     for note in table.notes:
         print(f"overfit-audit: {note}", file=sys.stderr)
@@ -274,9 +297,9 @@ def _audit(args: argparse.Namespace) -> None:
             file=sys.stderr,
         )
     if args.json:
-        print(json.dumps(report.to_dict(), indent=2, allow_nan=False))
+        _write_output(json.dumps(report.to_dict(), indent=2, allow_nan=False))
     else:
-        print(report.to_markdown())
+        _write_output(report.to_markdown())
 
 
 def main(argv: Sequence[str] | None = None) -> int:
