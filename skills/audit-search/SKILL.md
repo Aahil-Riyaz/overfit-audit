@@ -28,7 +28,7 @@ Ask the user for:
 
 ## 3. Load and run
 
-Load the returns into a chronological `T x N` pandas DataFrame or NumPy array with no NaN, infinite, or constant columns (do not silently drop or fill bad data; report validation errors to the user). Call:
+Load the returns into a chronological `T x N` pandas DataFrame or NumPy array with no NaN, infinite, or constant columns (do not silently drop or fill bad data; report validation errors to the user). Account values (equity curves) are not returns: convert them with `equity.pct_change().iloc[1:]` first. Call:
 
 `overfit_audit.audit(returns, selected=None, benchmark=0.0, n_trials=None, n_boot=2000, pbo_blocks=16, seed=0, sr_variance=None)`
 

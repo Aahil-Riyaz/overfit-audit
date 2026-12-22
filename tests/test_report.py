@@ -274,3 +274,43 @@ def test_nonfinite_json_values_match_lookahead() -> None:
     for encode in (_json_label, _json_value):
         values = (float("nan"), float("inf"), float("-inf"), 2.5)
         assert encode(values) == [None, "inf", "-inf", 2.5]
+
+
+def _noise(n_obs: int = 300, n_trials: int = 4) -> pd.DataFrame:
+    values = np.random.default_rng(11).normal(0.0, 0.01, (n_obs, n_trials))
+    return pd.DataFrame(values, columns=[f"rule_{i}" for i in range(n_trials)])
+
+
+@pytest.mark.parametrize("kind", ["equity", "short equity", "running profit"])
+def test_audit_refuses_account_values(kind: str) -> None:
+    returns = _noise(40 if kind == "short equity" else 300)
+    levels = returns.cumsum() if kind == "running profit" else 100.0 * (1.0 + returns).cumprod()
+    table = returns.assign(rule_2=levels["rule_2"])  # one wrong column is enough
+    with pytest.raises(ValueError, match=r"column\(s\) 'rule_2' look like account values") as error:
+        audit(table, n_boot=15, pbo_blocks=4)
+    assert "equity.pct_change().iloc[1:]" in str(error.value)
+    assert 'values="returns"' in str(error.value)
+    with pytest.raises(ValueError, match="'trial_2' look like account values"):
+        audit(table.to_numpy(), n_boot=15, pbo_blocks=4)
+
+
+def test_the_conversion_in_the_message_works() -> None:
+    returns = _noise()
+    equity = 100.0 * (1.0 + returns).cumprod()
+    report = audit(equity.pct_change().iloc[1:], n_boot=15, pbo_blocks=4)
+    direct = audit(returns.iloc[1:], n_boot=15, pbo_blocks=4)
+    assert report.dsr.probability == pytest.approx(direct.dsr.probability)
+    assert report.dsr.probability < 0.95
+
+
+def test_values_returns_turns_the_check_off() -> None:
+    steady = _noise() + 1.0
+    with pytest.raises(ValueError, match="look like account values"):
+        audit(steady, n_boot=15, pbo_blocks=4)
+    report = audit(steady, n_boot=15, pbo_blocks=4, values="returns")
+    assert report.n_obs == 300
+
+
+def test_audit_refuses_unknown_values_option() -> None:
+    with pytest.raises(ValueError, match="values must be 'returns' or None, got 'equity'"):
+        audit(_noise(), values="equity")  # type: ignore[arg-type]

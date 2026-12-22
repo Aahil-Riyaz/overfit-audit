@@ -21,6 +21,8 @@ from typing import Any, Literal
 import numpy as np
 import pandas as pd
 
+from overfit_audit._validation import looks_like_levels
+
 __all__ = ["ReturnsTable", "Values", "read_returns"]
 
 Values = Literal["returns", "equity"]
@@ -238,22 +240,6 @@ def _to_numbers(frame: pd.DataFrame, decimal: str) -> tuple[pd.DataFrame, bool]:
             percent = True
         columns[name] = column.to_numpy(dtype=np.float64)
     return pd.DataFrame(columns, columns=frame.columns), percent
-
-
-def looks_like_levels(values: np.ndarray) -> bool:
-    """Say whether one column looks like account values or prices instead of returns.
-
-    Two signs, each far outside what returns do: every value is positive with a
-    median above 0.5 (a gain of 50 % in a typical period), or, from 60 values
-    on, a correlation above 0.75 between each value and the next.
-    """
-    if values.min() > 0 and float(np.median(values)) > 0.5:
-        return True
-    if values.size < 60:
-        return False
-    centred = values - values.mean()
-    total = float(centred @ centred)
-    return total > 0 and float(centred[1:] @ centred[:-1]) / total > 0.75
 
 
 def _check_values(frame: pd.DataFrame, rows: list[str]) -> None:
