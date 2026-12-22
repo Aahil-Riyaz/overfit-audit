@@ -64,6 +64,10 @@ For the selected trial $s$ with per-period returns $r_{1,s}, \dots, r_{T,s}$:
 
 - `AuditReport.to_markdown()` returns one Markdown table summarising every
   check followed by short plain-language notes grounded directly in the numbers.
+- `AuditReport.explain(periods_per_year=None)` returns plain text for a reader who does not know the
+  papers: the result in one line, each check with its usual bar, what it means and
+  what it cannot tell. [command-line.md](command-line.md#4-read-the-answer) lists the rules behind the first line.
+  PBO, SPA and StepM are left out when `n_trials` exceeds the supplied columns.
 - `AuditReport.to_dict()` returns a JSON-safe dictionary containing all summary
   numbers, sub-results, and notes.
 

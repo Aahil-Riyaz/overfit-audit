@@ -1,0 +1,288 @@
+"""Command line: audit a CSV file of returns without writing Python.
+
+``overfit-audit example FILE`` writes a small made-up file to try, and
+``overfit-audit audit FILE`` audits a file. Exit codes: 0 when the audit ran,
+whatever it found, and 2 when nothing was audited.
+"""
+
+from __future__ import annotations
+
+import argparse
+import difflib
+import json
+import math
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+
+from overfit_audit import __version__
+from overfit_audit._example import example_returns
+from overfit_audit._table import ReturnsTable, read_returns
+from overfit_audit.report import AuditReport, audit
+from overfit_audit.sharpe import sharpe_std_error
+
+__all__ = ["main"]
+
+_DOCS = "https://github.com/javadzareei/overfit-audit/blob/main/docs/command-line.md"
+_NO_SKILL = "no-skill"
+# Returns times bootstrap draws from which the audit takes more than about 15 seconds.
+_LARGE = 600_000_000
+
+
+def _positive_int(text: str) -> int:
+    try:
+        value = int(text)
+    except ValueError:
+        value = 0
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a whole number above 0")
+    return value
+
+
+def _positive_float(text: str) -> float:
+    try:
+        value = float(text)
+    except ValueError:
+        value = math.nan
+    if not (math.isfinite(value) and value > 0):
+        raise argparse.ArgumentTypeError(f"{text!r} is not a number above 0")
+    return value
+
+
+def _variance(text: str) -> float | str:
+    if text == _NO_SKILL:
+        return text
+    try:
+        value = float(text)
+    except ValueError:
+        value = math.nan
+    if not (math.isfinite(value) and value >= 0):
+        raise argparse.ArgumentTypeError(f"{text!r} is neither a number nor {_NO_SKILL!r}")
+    return value
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="overfit-audit",
+        description="How much of your best backtest is luck? Statistical checks for a CSV file "
+        "of returns.",
+        epilog=f"Guide: {_DOCS}",
+    )
+    parser.add_argument("--version", action="version", version=f"overfit-audit {__version__}")
+    commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
+
+    example = commands.add_parser(
+        "example",
+        help="write a small made-up file to try",
+        description="Write a CSV file with made-up daily returns of 40 trading rules on a random "
+        "walk. No rule in it has any skill.",
+    )
+    example.add_argument("file", metavar="FILE", help="file to write; must not exist yet")
+
+    run = commands.add_parser(
+        "audit",
+        help="audit a CSV file of returns",
+        description="Audit a CSV file with one row per period and one column per strategy variant "
+        "you tried. The first line holds the names; a date column is optional.",
+        epilog="The result describes the backtest. It does not predict or guarantee future "
+        f"results. Guide: {_DOCS}",
+    )
+    run.add_argument("file", metavar="FILE", help="CSV file, or - for standard input")
+    run.add_argument(
+        "--n-trials",
+        type=_positive_int,
+        metavar="N",
+        help="how many variants you tried in all, including the ones you threw away "
+        "(default: the number of columns; required when the file has only one)",
+    )
+    run.add_argument(
+        "--sr-variance",
+        type=_variance,
+        metavar="V",
+        help="needed when you tried more variants than the file holds: the variance of the "
+        f"per-row Sharpe ratios of all of them, or '{_NO_SKILL}' to assume what variants without "
+        "any skill would show",
+    )
+    run.add_argument(
+        "--selected",
+        metavar="NAME",
+        help="column to audit (default: the one with the highest Sharpe ratio)",
+    )
+    run.add_argument(
+        "--values",
+        choices=("returns", "equity"),
+        help="what the numbers are; 'equity' turns account values or prices into returns "
+        "(default: returns, refused when they look like account values)",
+    )
+    run.add_argument("--index-col", metavar="NAME", help="name of the date column")
+    run.add_argument(
+        "--drop-flat",
+        action="store_true",
+        help="leave out columns that never change, such as variants that never traded",
+    )
+    run.add_argument(
+        "--periods-per-year",
+        type=_positive_float,
+        metavar="P",
+        help="also show Sharpe ratios per year, for example 252 for trading days",
+    )
+    run.add_argument(
+        "--n-boot",
+        type=_positive_int,
+        default=2000,
+        metavar="N",
+        help="bootstrap draws (default: %(default)s)",
+    )
+    run.add_argument(
+        "--pbo-blocks",
+        type=_positive_int,
+        default=16,
+        metavar="N",
+        help="blocks for PBO, an even number from 4; needs 4 rows each (default: %(default)s)",
+    )
+    run.add_argument(
+        "--seed", type=int, default=0, help="seed of the bootstrap (default: %(default)s)"
+    )
+    output = run.add_mutually_exclusive_group()
+    output.add_argument(
+        "--markdown", action="store_true", help="print the table with all numbers as Markdown"
+    )
+    output.add_argument("--json", action="store_true", help="print every result as JSON")
+    return parser
+
+
+def _write_example(path: str) -> None:
+    # "x" refuses an existing file, so nobody loses data to a typo.
+    with Path(path).open("x", encoding="utf-8", newline="") as handle:
+        example_returns().to_csv(handle, lineterminator="\n")
+    print(
+        f"Wrote {path}: made-up daily returns of 40 trading rules on a random walk.\n"
+        "None of them has any skill. See what the audit says about the best one:\n\n"
+        f"  overfit-audit audit {path} --periods-per-year 252"
+    )
+
+
+def _count_trials(args: argparse.Namespace, table: ReturnsTable) -> tuple[int, float | None]:
+    """Return the number of tries and the variance to use, or say what is missing."""
+    n_obs, n_columns = table.returns.shape
+    if args.n_trials is None and n_columns == 1:
+        raise ValueError(
+            "the file holds one strategy. How many variants did you try before you chose it? Add "
+            "--n-trials with that number, or --n-trials 1 if it is the only one you ever tried"
+        )
+    tries = n_columns if args.n_trials is None else args.n_trials
+    if tries < n_columns:
+        raise ValueError(
+            f"--n-trials {tries} is less than the {n_columns} strategies in the file; every "
+            "column counts as a try"
+        )
+    if args.sr_variance == _NO_SKILL:
+        table.notes.append(
+            f"Assumed: how far the Sharpe ratios of all {tries} tries lie apart is what variants "
+            f"without any skill show in {n_obs} rows. This is usually on the strict side."
+        )
+        return tries, sharpe_std_error(0.0, n_obs) ** 2
+    if tries > n_columns and args.sr_variance is None:
+        raise ValueError(
+            f"you tried {tries} variants but the file holds {n_columns}. The best answer comes "
+            f"from a file with all {tries}. Without them, add --sr-variance {_NO_SKILL} to assume "
+            "that the others had no skill, or --sr-variance with the variance of the per-row "
+            f"Sharpe ratios of all {tries}"
+        )
+    return tries, args.sr_variance
+
+
+def _position(name: str | None, table: ReturnsTable) -> int | None:
+    if name is None:
+        return None
+    names = [str(column) for column in table.returns.columns]
+    if name in names:
+        return names.index(name)
+    close = difflib.get_close_matches(name, names, n=3)
+    hint = f"; did you mean {' or '.join(map(repr, close))}?" if close else ""
+    raise ValueError(f"there is no strategy {name!r} in the file{hint}")
+
+
+def _heading(args: argparse.Namespace, table: ReturnsTable, report: AuditReport) -> str:
+    source = "standard input" if args.file == "-" else args.file
+    span = f" from {table.first} to {table.last}" if table.first is not None else ""
+    if report.n_trials == report.n_observed_trials:
+        tries = f"{report.n_trials}, one for each column. Tried more? Add --n-trials."
+        if report.n_observed_trials == 1:
+            tries = "1. If you tried other variants first, count them with --n-trials."
+    else:
+        tries = f"{report.n_trials}, of which the file holds {report.n_observed_trials}."
+    how = "" if args.selected is not None or report.n_observed_trials == 1 else (
+        ", the highest Sharpe ratio in the file"
+    )
+    return "\n".join(
+        [
+            f"{source}: {report.n_obs} rows{span}, strategies: {report.n_observed_trials}",
+            f"Tries counted: {tries}",
+            f"Audited: {str(report.selected)!r}{how}",
+            *table.notes,
+        ]
+    )
+
+
+def _audit(args: argparse.Namespace) -> None:
+    table = read_returns(
+        args.file, index_col=args.index_col, values=args.values, drop_flat=args.drop_flat
+    )
+    tries, sr_variance = _count_trials(args, table)
+    if table.returns.size * args.n_boot > _LARGE:
+        print(
+            f"overfit-audit: working on {table.returns.shape[1]} strategies with "
+            f"{table.returns.shape[0]} rows each; this can take a minute or more. For a first "
+            "look, --n-boot 500 is faster.",
+            file=sys.stderr,
+        )
+    report = audit(
+        table.returns,
+        selected=_position(args.selected, table),
+        n_trials=tries,
+        n_boot=args.n_boot,
+        pbo_blocks=args.pbo_blocks,
+        seed=args.seed,
+        sr_variance=sr_variance,
+    )
+    if not (args.json or args.markdown):
+        print(_heading(args, table, report))
+        print()
+        print(report.explain(periods_per_year=args.periods_per_year))
+        print(f"\nAll numbers: --markdown or --json. Guide: {_DOCS}")
+        return
+    for note in table.notes:
+        print(f"overfit-audit: {note}", file=sys.stderr)
+    if report.n_trials > report.n_observed_trials:
+        print(
+            "overfit-audit: PBO, Reality Check, SPA and StepM only saw the "
+            f"{report.n_observed_trials} of {report.n_trials} variants in the file, so they look "
+            "better than they should.",
+            file=sys.stderr,
+        )
+    if args.json:
+        print(json.dumps(report.to_dict(), indent=2, allow_nan=False))
+    else:
+        print(report.to_markdown())
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run the command line and return the exit code."""
+    args = _parser().parse_args(argv)
+    try:
+        if args.command == "example":
+            _write_example(args.file)
+        else:
+            _audit(args)
+    except FileExistsError:
+        print(f"overfit-audit: {args.file} exists already; choose another name", file=sys.stderr)
+        return 2
+    except OSError as error:
+        reason = error.strerror or str(error)
+        print(f"overfit-audit: cannot open {args.file}: {reason}", file=sys.stderr)
+        return 2
+    except ValueError as error:
+        print(f"overfit-audit: {args.file}: {error}", file=sys.stderr)
+        return 2
+    return 0
