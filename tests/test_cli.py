@@ -324,8 +324,8 @@ def test_account_values_are_refused_and_converted(
 ) -> None:
     frame = noise()
     equity = start * (1.0 + frame).cumprod()
-    # The trap this guards against: the library takes the numbers as they are.
-    assert audit(equity, n_boot=200, pbo_blocks=4).dsr.probability > 0.999
+    # The trap this guards against: taken as returns, noise looks like a triumph.
+    assert audit(equity, n_boot=200, pbo_blocks=4, values="returns").dsr.probability > 0.999
     path = save(equity, tmp_path)
     message = refused(capsys, path)
     assert "look like account values or prices" in message
@@ -342,9 +342,11 @@ def test_running_profit_from_zero(tmp_path: Path, capsys: pytest.CaptureFixture[
     assert "zero or less" in refused(capsys, path, "--values", "equity")
 
 
-def test_values_returns_insists(tmp_path: Path) -> None:
+def test_values_returns_insists(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     steady = noise() + 1.0
     path = save(steady, tmp_path)
+    assert "look like account values" in refused(capsys, path)
+    assert "RESULT: " in answer(capsys, path, "--values", "returns")
     np.testing.assert_allclose(
         read_returns(path, values="returns").returns.to_numpy(), steady.to_numpy()
     )

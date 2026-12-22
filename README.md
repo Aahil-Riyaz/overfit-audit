@@ -54,9 +54,9 @@ returns = pd.read_csv("trials.csv", index_col=0)  # index_col=0: the first colum
 print(audit(returns).to_markdown())
 ```
 
-The numbers have to be **returns**, not account values. `audit()` does not notice the difference, and equity
-curves make the main checks look like a triumph. Convert them first with
-`returns = equity.pct_change().iloc[1:]`. [How to read the numbers](https://github.com/javadzareei/overfit-audit#how-to-read-the-numbers) explains the
+The numbers have to be **returns**, not account values: equity curves make the main checks look like a triumph,
+even on noise. Convert them first with `returns = equity.pct_change().iloc[1:]`. `audit()` refuses numbers that
+look like account values, but release 0.5.0 does not notice them yet. [How to read the numbers](https://github.com/javadzareei/overfit-audit#how-to-read-the-numbers) explains the
 report. A good result does not predict or guarantee future performance.
 
 ### Who it is for

@@ -1,6 +1,6 @@
 # Whole-search overfitting audit
 
-`audit(returns, selected=None, benchmark=0.0, n_trials=None, n_boot=2000, pbo_blocks=16, seed=0, *, sr_variance=None)`
+`audit(returns, selected=None, benchmark=0.0, n_trials=None, n_boot=2000, pbo_blocks=16, seed=0, *, sr_variance=None, values=None)`
 runs the library's main multiple-testing and overfitting diagnostics in one call
 and returns a frozen `AuditReport`.
 
@@ -25,6 +25,9 @@ and returns a frozen `AuditReport`.
   supplied columns `N` and must satisfy `n_trials >= N`.
 - `sr_variance`: full-search sample variance of the per-period trial Sharpe
   ratios, required when `n_trials > N`. Both DSR estimates use it if supplied.
+- `values`: numbers that look like account values or prices are refused by
+  default (see [Pitfalls](#pitfalls)). Pass `values="returns"` when they really
+  are returns.
 - `n_boot`: number of stationary-bootstrap replications for Reality Check, SPA,
   and StepM. All three tests share the same Politis-White average optimal block
   length.
@@ -81,6 +84,15 @@ print(result.to_markdown())
 
 ## Pitfalls
 
+- **Account values instead of returns**: an equity curve has a trend, which the
+  checks read as skill: on pure noise the DSR comes out at 1.000 and the SPA
+  p-value at 0.000. `audit()` refuses a column when all its values are positive
+  with a median above 0.5, or when, from 60 rows on, each value has a
+  correlation above 0.75 with the next one. Convert with
+  `equity.pct_change().iloc[1:]`. Real returns can look like this too, for
+  example yields of a position without price risk, returns over overlapping
+  periods, or a series in percent that never has a loss; pass `values="returns"`
+  for those.
 - **Undercounting `n_trials`**: if you ran 300 variants and only kept the top 20
   return series, pass `n_trials=300` and `sr_variance` from all 300 trial
   Sharpes; `audit()` refuses a subset without it. Omitting discarded trials

@@ -33,7 +33,7 @@ from __future__ import annotations
 
 from collections.abc import Hashable
 from dataclasses import asdict, dataclass
-from typing import Any, TypeAlias
+from typing import Any, Literal, TypeAlias
 
 import numpy as np
 import pandas as pd
@@ -42,7 +42,8 @@ from numpy.typing import ArrayLike
 from overfit_audit._explain import explain
 from overfit_audit._json import _json_float
 from overfit_audit._resample import as_rng
-from overfit_audit._validation import as_returns_2d
+from overfit_audit._table import _names
+from overfit_audit._validation import as_returns_2d, looks_like_levels
 from overfit_audit.bootstrap import (
     RealityCheckResult,
     SPAResult,
@@ -140,6 +141,25 @@ def _resolve_selected(
         f"selected trial {selected!r} not found; pass an integer index in [0, {n_cols - 1}] "
         "or a generated name such as 'trial_0'"
     )
+
+
+def _refuse_levels(returns: _Returns, matrix: np.ndarray) -> None:
+    """Refuse account values and prices: their trend would pass every check, even on noise."""
+    names = (
+        returns.columns
+        if isinstance(returns, pd.DataFrame)
+        else [f"trial_{i}" for i in range(matrix.shape[1])]
+    )
+    levels = [
+        name for name, column in zip(names, matrix.T, strict=True) if looks_like_levels(column)
+    ]
+    if levels:
+        raise ValueError(
+            f"column(s) {_names(levels)} look like account values or prices, not returns; the "
+            "checks would mistake even noise for a triumph. Turn them into returns first, in "
+            "pandas with equity.pct_change().iloc[1:] (add the starting capital before that if "
+            "they are a running profit). If they really are returns, pass values=\"returns\""
+        )
 
 
 def _small_sample_warning(n_obs: int) -> str | None:
@@ -462,6 +482,7 @@ def audit(
     seed: _Seed = 0,
     *,
     sr_variance: float | None = None,
+    values: Literal["returns"] | None = None,
 ) -> AuditReport:
     """Run an end-to-end overfitting audit on a matrix of trial returns.
 
@@ -499,6 +520,11 @@ def audit(
         Variance of the per-period Sharpe ratios across the full search.
         Required when ``n_trials`` exceeds the supplied column count.
         Used for both DSR estimates when supplied.
+    values : {"returns"}, optional
+        By default, columns that look like account values or prices instead of
+        returns are refused, because the checks would mistake even noise for a
+        triumph. ``"returns"`` states that the numbers are returns and turns
+        that check off, for example for returns over overlapping periods.
 
     Returns
     -------
@@ -509,7 +535,8 @@ def audit(
     Raises
     ------
     ValueError
-        If inputs are invalid, ``n_trials < N``, ``pbo_blocks`` is not an even
+        If inputs are invalid, a column looks like account values and ``values``
+        is not ``"returns"``, ``n_trials < N``, ``pbo_blocks`` is not an even
         integer >= 4, ``selected`` does not match any trial, or the full-search
         Sharpe variance is omitted when ``n_trials > N``.
 
@@ -558,8 +585,13 @@ def audit(
         raise ValueError("pbo_blocks must be an even integer of at least 4")
     pbo_blocks_int = int(pbo_blocks)
 
-    values = as_returns_2d(returns, min_obs=3)
-    n_obs, n_cols = values.shape
+    if values not in (None, "returns"):
+        raise ValueError(f"values must be 'returns' or None, got {values!r}")
+
+    matrix = as_returns_2d(returns, min_obs=3)
+    n_obs, n_cols = matrix.shape
+    if values is None:
+        _refuse_levels(returns, matrix)
 
     if n_trials is None:
         total_trials = n_cols
@@ -586,7 +618,7 @@ def audit(
     sharpe_arr = sharpe_series.to_numpy(dtype=np.float64)
 
     selected_idx, selected_name = _resolve_selected(returns, trial_names, sharpe_arr, selected)
-    selected_returns = values[:, selected_idx]
+    selected_returns = matrix[:, selected_idx]
     selected_sharpe = float(sharpe_arr[selected_idx])
 
     psr = probabilistic_sharpe_ratio(selected_returns, sr_benchmark=0.0)

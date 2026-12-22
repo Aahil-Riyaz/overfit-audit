@@ -245,6 +245,7 @@ def _audit(args: argparse.Namespace) -> None:
         pbo_blocks=args.pbo_blocks,
         seed=args.seed,
         sr_variance=sr_variance,
+        values="returns",  # read_returns has already refused or converted account values
     )
     if not (args.json or args.markdown):
         print(_heading(args, table, report))
