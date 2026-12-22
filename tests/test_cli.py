@@ -657,6 +657,9 @@ def test_strict_needs_enough_draws_for_its_p_values(
     assert main([*options, "199"]) == 2
     assert "--n-boot 199 is too few for --strict" in capsys.readouterr().err
     assert main([*options, "200"]) == 1
+    # No p-value is below 0, so this bar cannot be met with any number of draws.
+    assert main([*options, "200", "--max-spa-p", "0"]) == 1
+    assert "SPA p-value" in capsys.readouterr().err
     # Without every variant the p-values do not count, so the draws do not matter.
     assert main([*options, "1", "--n-trials", "50", "--sr-variance", "no-skill"]) == 1
     # And without --strict a quick look stays possible.

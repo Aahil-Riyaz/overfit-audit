@@ -331,7 +331,7 @@ def _gate_options(args: argparse.Namespace, tries: int, n_columns: int) -> dict[
         )
     if args.strict and tries == n_columns:
         bars = [given.get("max_spa_p", P_VALUE_BAR), given.get("max_rc_p", 0.0)]
-        draws = max(math.ceil(_DRAWS_FOR_A_BAR / bar) for bar in bars if bar > 0)
+        draws = max((math.ceil(_DRAWS_FOR_A_BAR / bar) for bar in bars if bar > 0), default=1)
         if args.n_boot < draws:
             raise ValueError(
                 f"--n-boot {args.n_boot} is too few for --strict: with so few draws, luck meets "

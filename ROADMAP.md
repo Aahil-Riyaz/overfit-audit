@@ -79,7 +79,7 @@ Accepted ideas and maintenance work that is not scheduled yet.
 ## Possible future work
 
 - Lower peak memory in the stationary bootstrap for long histories.
-- Read-only adapters for other backtesting tools' saved results.
+- Adapters for more backtesting tools, when somebody asks for one.
 - More worked examples and plots in the documentation.
 - A documentation page on the conventions behind each statistic and how they differ between
   implementations.
@@ -99,11 +99,6 @@ and say in the pull request whether results for a given seed stay identical.
 
 Add a runnable, offline example with tiny synthetic Freqtrade output files that builds the trial return
 table and prints `audit(...).to_markdown()`. Link it from `docs/freqtrade.md`.
-
-### Read-only adapter for backtesting.py or vectorbt results
-
-Turn saved optimisation results into the `T x N` return table `audit()` expects, without adding either
-library as a runtime dependency.
 
 ### Add a plotting example for PBO
 

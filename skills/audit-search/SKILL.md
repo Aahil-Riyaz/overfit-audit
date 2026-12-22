@@ -28,7 +28,7 @@ Ask the user for:
 
 ## 3. Load and run
 
-Load the returns into a chronological `T x N` pandas DataFrame or NumPy array with no NaN, infinite, or constant columns (do not silently drop or fill bad data; report validation errors to the user). Account values (equity curves) are not returns: convert them with `equity.pct_change().iloc[1:]` first. Call:
+Load the returns into a chronological `T x N` pandas DataFrame or NumPy array with no NaN, infinite, or constant columns (do not silently drop or fill bad data; report validation errors to the user). Account values (equity curves) are not returns: convert them with `equity.pct_change().iloc[1:]` first. When the search ran in backtesting.py or vectorbt and `overfit_audit.adapters` has `backtesting_py` and `vectorbt`, build the table with their `returns_table()` instead. Call:
 
 `overfit_audit.audit(returns, selected=None, benchmark=0.0, n_trials=None, n_boot=2000, pbo_blocks=16, seed=0, sr_variance=None)`
 
