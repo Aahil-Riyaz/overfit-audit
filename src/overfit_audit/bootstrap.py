@@ -425,8 +425,11 @@ def _align_benchmark(
 ) -> _Benchmark:
     """Reorder a pandas benchmark to the returns index, refusing unmatched labels.
 
-    ``name`` is what the messages call the second series.
+    A table with one column counts as its series. ``name`` is what the messages call the
+    second series.
     """
+    if isinstance(benchmark, pd.DataFrame) and benchmark.shape[1] == 1:
+        benchmark = benchmark.iloc[:, 0]
     if not isinstance(benchmark, pd.Series) or not isinstance(returns, (pd.DataFrame, pd.Series)):
         return benchmark
     if benchmark.index.equals(returns.index):

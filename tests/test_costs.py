@@ -117,6 +117,10 @@ def test_pandas_series_are_aligned() -> None:
     turnover = pd.Series(rng.random(60), index=index)
     expected = break_even_cost(returns.to_numpy(), turnover.to_numpy(), target_sharpe=0.01)
     assert break_even_cost(returns, turnover.iloc[::-1], target_sharpe=0.01) == expected
+    # A table with one column, such as data[["turnover"]], counts as its series.
+    table = turnover.to_frame("turnover").iloc[::-1]
+    assert break_even_cost(returns, table, target_sharpe=0.01) == expected
+    assert break_even_cost(returns.to_frame(), table, target_sharpe=0.01) == expected
     with pytest.raises(ValueError, match=r"turnover index does not match .* have no turnover"):
         break_even_cost(returns, turnover.shift(1, freq="D"))
     with pytest.raises(ValueError, match="turnover and returns indexes must be unique"):

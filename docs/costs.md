@@ -35,7 +35,7 @@ The Sharpe ratio looks good, but nothing is left once every buy and every sell c
   `returns + c0 * turnover`. Otherwise the answer is only what you can pay on top of it.
 - `turnover`: the amount traded in each period as a fraction of the account value, with buys and sells both counted. From
   cash to fully invested is 1. From fully long to fully short is 2. With one row per trade, an entry and an exit of the
-  full account are 2. Two pandas Series are aligned by index, and labels that do not match are refused.
+  full account are 2. Two pandas inputs are aligned by index, and labels that do not match are refused.
 - `target_mean` and `target_sharpe`: what has to remain after costs, per period. The default 0 asks when nothing is left.
 
 The result has `mean_cost` and `sharpe_cost`, the costs at which the mean return and the Sharpe ratio fall to their
@@ -48,7 +48,8 @@ each buy and for each sell. A round trip costs twice that.
 ### Compare with luck instead of zero
 
 After a search, a Sharpe ratio just above 0 is not worth much. The [report](report.md) says what the best of all your
-tries would reach without any skill. Use it as the target:
+tries would reach without any skill. Use it as the target. Here `trials` holds the returns before costs of everything you
+tried, and `turnover` belongs to the selected column:
 
 ```python
 report = audit(trials)
@@ -82,4 +83,6 @@ not above 0 where the mean is gone, so there is exactly one solution between the
   [`audit()`](report.md) on all your tries first.
 - One cost per unit traded is a simplification. Fixed fees per order, funding and borrowing costs, and prices that move
   against large orders are not in it.
+- It is about the average return. An account that reinvests everything is back at its start at a slightly lower cost, 7.8
+  instead of 8.2 basis points in the first example.
 - The break-even cost is where nothing is left, not a cost that is fine to pay.
