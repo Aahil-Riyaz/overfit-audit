@@ -61,9 +61,12 @@ report. A good result does not predict or guarantee future performance.
 
 ### Who it is for
 
-- You compare strategies or tune parameters. Freqtrade has an experimental adapter.
-  For backtesting.py, vectorbt and other frameworks, pass a table of per-period returns
-  with one column per trial and one row per time period.
+- You compare strategies or tune parameters. There are experimental adapters for
+  [backtesting.py](https://github.com/javadzareei/overfit-audit/blob/main/docs/backtesting_py.md),
+  [vectorbt](https://github.com/javadzareei/overfit-audit/blob/main/docs/vectorbt.md) and
+  [Freqtrade](https://github.com/javadzareei/overfit-audit/blob/main/docs/freqtrade.md). From any other framework, pass
+  [equity curves](https://github.com/javadzareei/overfit-audit/blob/main/docs/equity.md) or a table of per-period
+  returns with one column per trial and one row per time period.
 - You read Bailey and López de Prado and want tested implementations instead of copying formulas from a
   paper.
 - You teach or study empirical finance and want examples that show selection bias at work.
@@ -85,6 +88,9 @@ common validation bugs:
 | `lookahead` | Does a signal function peek into the future or depend on history length? | Truncation check, future perturbation check, warm-up sensitivity check | [docs/lookahead.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/lookahead.md) |
 | `nulls` | How often does my whole research pipeline claim a discovery on no-skill data, or do my trade entries beat random timing? | GBM, Student-t GARCH(1,1), demeaned stationary block bootstrap, Clopper-Pearson false-positive rate, same-shape random-trade null (`random_trade_null`) | [docs/nulls.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/nulls.md) |
 | `report` | Can I run the core multiple-testing checks together in one call? | `audit()` and `AuditReport` (`to_markdown()`, `to_dict()`) | [docs/report.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/report.md) |
+| `adapters.backtesting_py` | *(Experimental)* How do I audit `Backtest.optimize()` in backtesting.py? | `returns_table` runs every tried parameter set again and reads its equity curve; `params_from_heatmap` (no dependency) | [docs/backtesting_py.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/backtesting_py.md) |
+| `adapters.vectorbt` | *(Experimental)* How do I audit a vectorbt parameter grid? | `returns_table` reads the portfolio's returns, one column per combination (no dependency) | [docs/vectorbt.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/vectorbt.md) |
+| `adapters.equity` | How do I turn equity curves from any tool into returns? | `returns_from_equity` | [docs/equity.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/equity.md) |
 | `adapters.freqtrade` | *(Experimental)* How do I audit Freqtrade backtests and hyperopt runs? | `load_backtest`, `daily_returns`, `load_hyperopt` (reads output files only; no Freqtrade dependency) | [docs/freqtrade.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/freqtrade.md) |
 
 ## Install
@@ -217,6 +223,20 @@ Conventions used across all modules:
   raise `ValueError` instead of being silently dropped or filled.
 - **Serialization**: report labels and lookahead values serialize NaN as JSON
   null and infinities as the strings "inf" and "-inf".
+
+### Audit a backtesting.py search
+
+Ask `optimize()` for its heatmap and pass it on. Not in release 0.6.0 yet; the
+[guide](https://github.com/javadzareei/overfit-audit/blob/main/docs/backtesting_py.md) says how to install it and has a complete example.
+
+```python
+from overfit_audit import audit
+from overfit_audit.adapters import backtesting_py
+
+stats, heatmap = bt.optimize(n1=range(5, 30, 5), n2=range(10, 70, 5), return_heatmap=True)
+table = backtesting_py.returns_table(bt, heatmap)   # one column for every combination tried
+print(audit(table).explain(periods_per_year=252))
+```
 
 ### Audit a Freqtrade Hyperopt run
 

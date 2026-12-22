@@ -1,6 +1,6 @@
 # Upgrade plan: a command line, a CI gate, and adapters for backtesting.py and vectorbt
 
-Status: A1 and A2 are done, the rest is open and help is wanted. Tracks issues #39 (command line) and #5 (adapters). This plan joins them
+Status: A1, A2 and part B are done, the rest is open and help is wanted. Tracks issues #39 (command line) and #5 (adapters). This plan joins them
 because together they let someone audit a parameter search without writing any Python.
 
 ## Why
@@ -127,6 +127,15 @@ Exit codes, documented in the README:
 - A GitHub Actions snippet in `docs/report.md` that runs the gate on a CSV produced by an earlier step.
 
 ## Part B: adapters (issue #5)
+
+**What was built, and where it differs from the plan below.** The guides are [equity.md](../equity.md),
+[backtesting_py.md](../backtesting_py.md) and [vectorbt.md](../vectorbt.md).
+
+- `backtesting_py.returns_table()` also takes the heatmap itself, so an audit after `optimize()` is two lines.
+- All three functions have `drop_flat`, because many grids hold combinations that never trade.
+- The vectorbt adapter does not use `returns_from_equity()`: vectorbt already has the returns.
+- There is no `adapters-test` extra. The tests use stand-ins with the shapes of the versions named in the guides, and the
+  guides' examples were run with the real libraries. A CI job with the real ones is welcome.
 
 Both adapters live next to `src/overfit_audit/adapters/freqtrade.py`, follow its style (read-only, clear
 `ValueError` messages, size limits where files are read) and are listed in
