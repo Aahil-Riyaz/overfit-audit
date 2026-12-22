@@ -1,0 +1,144 @@
+# Audit a CSV file from the command line
+
+This page takes you from installing the package to an answer about your own backtest, without
+writing Python.
+
+> The command is new. If `overfit-audit` is not found after `pip install overfit-audit`, the release you
+> have is older. Until the next release, install the current state with
+> `pip install git+https://github.com/javadzareei/overfit-audit`.
+
+## 1. Try it with made-up data
+
+```console
+$ overfit-audit example trials.csv
+$ overfit-audit audit trials.csv --periods-per-year 252
+```
+
+The first command writes 750 days of returns for 40 moving-average rules. They trade a random walk,
+so none of them has any skill. The second one audits the best rule. It starts like this:
+
+```text
+RESULT: this could be luck.
+The best of 40 strategies without any skill would be expected to reach a Sharpe ratio of
+about 0.0466 per row (0.74 a year). 'ma_15_130' reached 0.0516 per row (0.82 a year):
+above it, but not by enough for 750 rows of data.
+```
+
+A Sharpe ratio of 0.82 a year looks decent. Forty tries on noise are enough to find it.
+
+## 2. Prepare your own file
+
+```text
+date,fast5_slow50,fast5_slow100,fast10_slow50
+2024-01-02,0.0041,0.0000,-0.0012
+2024-01-03,-0.0020,0.0035,0.0007
+...
+```
+
+- One row for each period: day, hour, month. Three rows are the technical minimum; below 30 the answer is
+  "too little data", and PBO needs 64. A few hundred rows are a good start. Every period counts, also those without a position (write 0).
+- One column for **every variant you tried**, not only the good ones. The first line holds their names.
+- Returns, as fractions (`0.0041`) or percent (`0.41`, `0.41%`). The unit does not matter as long as
+  it is the same everywhere.
+- The date column is optional. Without it, the oldest row comes first.
+
+Account values (an equity curve) work too: add `--values equity` and they are turned into returns.
+Without it, the command refuses numbers that look like account values, because the main checks would call
+them a triumph. For a running profit that starts at 0, add your starting capital to every value first.
+
+A list of trades does not work directly. Add up the returns of each day first.
+
+If you use pandas, a table with one equity curve in each column becomes a file like this:
+
+```python
+equity.to_csv("trials.csv")   # then: overfit-audit audit trials.csv --values equity
+```
+
+## 3. Count your tries
+
+The question behind every number is: how many variants did you try before you picked this one? The
+command counts the columns. If you tried more, say so, because each extra try makes a lucky winner
+more likely:
+
+| You have | Command |
+| --- | --- |
+| a file with every variant | `overfit-audit audit trials.csv` |
+| only the winner, and it was your only idea | `overfit-audit audit best.csv --n-trials 1` |
+| only the winner out of 50 | `overfit-audit audit best.csv --n-trials 50 --sr-variance no-skill` |
+| the winner and the variance of all 50 Sharpe ratios | `... --n-trials 50 --sr-variance 0.0016` |
+
+`--sr-variance no-skill` fills in what the file cannot show: how far the Sharpe ratios of all tries lie
+apart. It assumes $`1/(T-1)`$ for $`T`$ rows, the variance of an estimated Sharpe ratio when the true one is
+zero (Lo 2002). In simulated searches of 2 to 200 variants without skill, fewer than 3% of the winners reached
+the 0.95 bar this way, so it is on the strict side. PBO, SPA and StepM need the returns of every variant
+and are left out. A file with all of them is always better.
+
+The variance you type has to come from Sharpe ratios **per row**, not per year. To convert, divide the variance
+of yearly Sharpe ratios by the number of rows in a year.
+
+## 4. Read the answer
+
+| First line | When |
+| --- | --- |
+| `this could be luck` | The DSR, the main check, is below 0.95 |
+| `the checks disagree, so treat it as unproven` | The DSR is 0.95 or more, but PBO is at least 50% or the SPA p-value at least 0.05 |
+| `luck in the search is an unlikely explanation` | Every bar is met |
+| `too little data to judge` | Fewer than 30 rows |
+
+The text then shows each check with the usual bar and explains it. The bars are conventions, not laws: 0.94 and
+0.95 mean nearly the same.
+
+**None of this predicts or guarantees future results.** In particular:
+
+- Meeting every bar means that luck in the search is an unlikely explanation. It does not mean that the strategy
+  will make money: markets change, and costs or limits on trade size may be missing from the backtest.
+- Luck still gets through now and then. In 1,200 simulated searches without any skill, 5 met every bar.
+- Missing a bar does not prove that a strategy is worthless. A real but small advantage needs years of data
+  to stand out.
+- The audit sees only the numbers. A backtest that looks into the future passes easily; check the signal
+  code with [`overfit_audit.lookahead`](lookahead.md).
+
+## All options
+
+| Option | Meaning |
+| --- | --- |
+| `--n-trials N` | Variants tried in all, including the ones you threw away. Required when the file has one column |
+| `--sr-variance V` | Variance of the per-row Sharpe ratios of all tries, or `no-skill`. Needed when you tried more than the file holds |
+| `--selected NAME` | Audit this column instead of the one with the highest Sharpe ratio |
+| `--values returns\|equity` | What the numbers are |
+| `--index-col NAME` | Name of the date column, if it is not the first one |
+| `--drop-flat` | Leave out columns that never change, such as variants that never traded |
+| `--periods-per-year P` | Also show Sharpe ratios per year: 252 for trading days, 365 for crypto days, 12 for months |
+| `--n-boot N`, `--pbo-blocks N`, `--seed N` | As in [`audit()`](report.md) |
+| `--markdown` | The table with all numbers |
+| `--json` | Every result, the same as `AuditReport.to_dict()` |
+
+Large files take time: 1,000 variants with 1,250 rows took about a minute on one processor. Most of it goes into
+the bootstrap, so `--n-boot 500` helps for a first look. Use the default for the final answer.
+
+`-` as the file name reads standard input. The exit code is 0 when the audit ran, whatever it found, and 2 when
+nothing was audited.
+
+## What the command changes in your file's numbers
+
+Nothing without saying so. It accepts these differences and names them above the result: rows that start with the
+newest date, percent signs, one empty first row (as `pct_change()` leaves it) and account values with
+`--values equity`. It also reads files with semicolons or tabs, and decimal commas in them. It refuses gaps, text,
+repeated dates, rows out of order, a missing first line and columns that never change, and says what to fix.
+
+A date such as `03/04/2024` can mean two days. The command takes the reading that puts your rows in order. Dates
+that start with the year, such as `2024-04-03`, have only one reading.
+
+## The same from Python
+
+```python
+import pandas as pd
+from overfit_audit import audit
+
+returns = pd.read_csv("trials.csv", index_col=0)
+print(audit(returns).explain(periods_per_year=252))
+```
+
+## Reference
+
+- Lo, A. W. (2002). *The statistics of Sharpe ratios*. Financial Analysts Journal 58(4), 36–52.

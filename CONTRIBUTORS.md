@@ -21,6 +21,8 @@ Maintainer: [@javadzareei](https://github.com/javadzareei)
   - [#63](https://github.com/javadzareei/overfit-audit/pull/63) Check that audit results are invariant to trial column order
 - [@hemreduru](https://github.com/hemreduru)
   - [#30](https://github.com/javadzareei/overfit-audit/pull/30) Reject single-trial CSCV and warn on two-period correlations
+- [@RiyanshJaiswal](https://github.com/RiyanshJaiswal)
+  - [#28](https://github.com/javadzareei/overfit-audit/pull/28) Resolve integer audit selections by column position
 - [@limeefun](https://github.com/limeefun)
   - [#64](https://github.com/javadzareei/overfit-audit/pull/64) docs: plot the quickstart PBO diagnostics
   - [#73](https://github.com/javadzareei/overfit-audit/pull/73) Add Benjamini-Hochberg adjustment for trial p-values

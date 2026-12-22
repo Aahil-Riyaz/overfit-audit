@@ -1,6 +1,6 @@
 # Whole-search overfitting audit
 
-`audit(returns, selected=None, benchmark=0.0, n_trials=None, n_boot=2000, pbo_blocks=16, seed=0)`
+`audit(returns, selected=None, benchmark=0.0, n_trials=None, n_boot=2000, pbo_blocks=16, seed=0, *, sr_variance=None)`
 runs the library's main multiple-testing and overfitting diagnostics in one call
 and returns a frozen `AuditReport`.
 
@@ -23,6 +23,8 @@ and returns a frozen `AuditReport`.
 - `n_trials`: total number of trials evaluated during the search, including
   variants discarded without saving their returns. Defaults to the number of
   supplied columns `N` and must satisfy `n_trials >= N`.
+- `sr_variance`: full-search sample variance of the per-period trial Sharpe
+  ratios, required when `n_trials > N`. Both DSR estimates use it if supplied.
 - `n_boot`: number of stationary-bootstrap replications for Reality Check, SPA,
   and StepM. All three tests share the same Politis-White average optimal block
   length.
@@ -39,8 +41,8 @@ For the selected trial $s$ with per-period returns $r_{1,s}, \dots, r_{T,s}$:
 2. **Probabilistic Sharpe ratio** against zero: $\mathrm{PSR}(0)$ from
    `overfit_audit.sharpe.probabilistic_sharpe_ratio`.
 3. **Deflated Sharpe ratio (primary)**: $\mathrm{DSR}$ computed with raw
-   `n_trials` and cross-trial Sharpe variance estimated across the `N` supplied
-   columns (when `N = n_trials = 1`, `SR_0 = 0` and `DSR = PSR(0)`).
+   `n_trials` and the supplied full-search variance, or a sample variance
+   estimated from the columns when all trial returns are present (when `N = n_trials = 1`, `SR_0 = 0` and `DSR = PSR(0)`).
 4. **Deflated Sharpe ratio (secondary, effective N)**: $\mathrm{DSR}$ using the
    eigenvalue participation ratio $N_{\mathrm{eff}}$ from
    `overfit_audit.trials.effective_n(returns, method="eigen")`, scaled by
@@ -62,6 +64,10 @@ For the selected trial $s$ with per-period returns $r_{1,s}, \dots, r_{T,s}$:
 
 - `AuditReport.to_markdown()` returns one Markdown table summarising every
   check followed by short plain-language notes grounded directly in the numbers.
+- `AuditReport.explain(periods_per_year=None)` returns plain text for a reader who does not know the
+  papers: the result in one line, each check with its usual bar, what it means and
+  what it cannot tell. [command-line.md](command-line.md#4-read-the-answer) lists the rules behind the first line.
+  PBO, SPA and StepM are left out when `n_trials` exceeds the supplied columns.
 - `AuditReport.to_dict()` returns a JSON-safe dictionary containing all summary
   numbers, sub-results, and notes.
 
@@ -69,15 +75,17 @@ For the selected trial $s$ with per-period returns $r_{1,s}, \dots, r_{T,s}$:
 from overfit_audit import audit, nulls
 
 returns = nulls.gbm(n_obs=400, n_assets=20, seed=0)
-result = audit(returns, n_trials=100, n_boot=1000, pbo_blocks=8, seed=0)
+result = audit(returns, n_trials=20, n_boot=1000, pbo_blocks=8, seed=0)
 print(result.to_markdown())
 ```
 
 ## Pitfalls
 
 - **Undercounting `n_trials`**: if you ran 300 variants and only kept the top 20
-  return series, pass `n_trials=300`. Omitting discarded trials biases DSR
-  upward and biases PBO, Reality Check, SPA, and StepM toward false positives.
+  return series, pass `n_trials=300` and `sr_variance` from all 300 trial
+  Sharpes; `audit()` refuses a subset without it. Omitting discarded trials
+  biases DSR upward, and PBO, Reality Check, SPA, and StepM still only see the
+  retained returns, so they stay biased toward false positives.
 - **Effective-N noise**: the eigenvalue count is corrected for the average
   bias of sample correlations, but with short histories it is still noisy.
   Treat the effective-N DSR as a secondary diagnostic, never as the main
@@ -89,10 +97,6 @@ print(result.to_markdown())
   30), `audit()` adds a sentence to the notes saying these p-values are
   unreliable and sets `small_sample_warning` (also in `to_dict()`). It does not
   refuse the input or change any p-value.
-- **Single-column input with `n_trials > 1`**: cross-trial Sharpe variance
-  cannot be estimated from one return column, so `audit()` raises `ValueError`.
-  Use `sharpe.deflated_sharpe_ratio(..., sr_variance=...)` directly if you have
-  a separate variance estimate.
 - **Units**: Sharpe ratios are per period. Supply excess returns if a nonzero
   risk-free rate matters for Sharpe, PSR, and DSR.
 

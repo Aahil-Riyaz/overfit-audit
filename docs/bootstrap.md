@@ -52,6 +52,40 @@ or a critical value lies near a decision threshold. Pass a fixed integer
 `stationary_bootstrap_indices` exposes the shared sampler for applications
 that need its row indices.
 
+## Probabilistic forecasts
+
+Use the same realized outcomes to score each forecast and a benchmark fixed
+before the evaluation, such as a climatology. Multiclass log loss is
+`-log(p_observed)`; the multiclass Brier score here sums squared probability
+errors across classes, using 1 for the observed class and 0 for the others.
+Both are losses, so subtract **trial loss from benchmark loss**. Positive
+differences favor the trial. If an outcome has zero forecast probability, its
+log loss is infinite; these tests require finite inputs, so decide how to handle
+zero probabilities before evaluation.
+
+Pick a benchmark that already knows the base rates, for example the share of each
+outcome in all earlier events. Equal probabilities for every outcome are too easy
+to beat when some outcomes are more common than others. A reader compared both on
+636 football matches with 12 Elo variants, using log loss averaged per matchday and
+the studentized SPA test. Against equal probabilities the p-value was 0.29. Against
+the base rates known before each match it was 0.93, and the best variant did worse
+than the benchmark on average: the search had mostly relearned that home teams win
+more often ([the reader's account](https://dev.to/keithwy1030/comment/40eln)).
+
+For multiple forecasts on the same day (for example, weather at different
+stations), average their score differences within each day. Use one time-ordered
+row per day and one column per trial. The bootstrap resamples whole rows, keeping
+the same-day observations grouped. Pass this matrix as `returns` to
+`reality_check`, `spa` or `stepm`, and leave `benchmark=0`: each cell already
+accounts for the benchmark. For `cscv`, use
+`metric=lambda rows: rows.mean(axis=0)` to select by mean score improvement.
+The deflated Sharpe ratio (DSR) is not appropriate because it adjusts a Sharpe
+ratio, not a proper scoring rule.
+
+Run the [synthetic weather example](../examples/probabilistic_forecasts.py)
+with `python examples/probabilistic_forecasts.py`. It audits three correlated
+forecast variants separately for log loss and Brier, with no network or real data.
+
 ## White's Reality Check
 
 `reality_check` compares the observed statistic $\sqrt{T}\max_k \bar d_k$

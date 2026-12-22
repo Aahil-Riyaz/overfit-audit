@@ -2,9 +2,12 @@
 
 ## Scope
 
-`overfit-audit` is a numerical library. It makes no network requests, runs no shell commands and writes
-no files. The only file access is reading Freqtrade output files that you pass to
-`overfit_audit.adapters.freqtrade`, which are parsed as JSON and never executed.
+`overfit-audit` is a numerical library with a small command line. It makes no network requests and runs no
+shell commands. File access is limited to files you name:
+
+- `overfit_audit.adapters.freqtrade` reads Freqtrade output files, which are parsed as JSON and never executed.
+- `overfit-audit audit FILE` reads a CSV file as text and never executes anything in it.
+- `overfit-audit example FILE` writes one new file and never replaces an existing one.
 
 ## Claude Code plugin skills
 

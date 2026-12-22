@@ -56,13 +56,23 @@ with `@pytest.mark.slow`.
 
 Maintainers release from `main`:
 
-1. Set the new version in `pyproject.toml`, `src/overfit_audit/__init__.py`
-   and `CITATION.cff`, and move the `Unreleased` changelog entries under a new
-   version heading.
-2. Merge that change with green CI.
+1. Set the new version in `src/overfit_audit/__init__.py` (the build reads it
+   from there) and `CITATION.cff`, and move the `Unreleased` changelog entries
+   under a new version heading.
+2. Merge that change with green CI, and go through the release checks in
+   [GOVERNANCE.md](GOVERNANCE.md#releases).
 3. Push a tag `vX.Y.Z` that matches the version. The `Release` workflow
-   builds the sdist and wheel, tests the wheel outside the source tree and
-   publishes to PyPI through Trusted Publishing.
+   builds the sdist and wheel, tests the wheel outside the source tree and,
+   once the maintainer approves the upload, publishes to PyPI through Trusted
+   Publishing.
+
+## Changelog line
+
+Please do not edit `CHANGELOG.md` in a pull request. Instead, fill in the
+"Changelog line" section of the pull request description with one sentence
+for users, or `none` for tests, CI and docs-only changes. The maintainer adds
+these lines to `CHANGELOG.md` at release time, so pull requests merged on the
+same day never conflict there.
 
 ## Recognition
 

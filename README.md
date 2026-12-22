@@ -10,7 +10,7 @@
 `overfit-audit` answers that with the standard statistics from the backtest-overfitting literature
 (deflated Sharpe ratio, probability of backtest overfitting, White's Reality Check, Hansen's SPA,
 Romano-Wolf StepM), plus checks for look-ahead leaks and purged walk-forward splits. It needs only
-numpy, scipy and pandas. Status: alpha (`0.4.0`).
+numpy, scipy and pandas. Status: alpha (`0.5.0`).
 
 ```bash
 pip install overfit-audit
@@ -19,12 +19,8 @@ pip install overfit-audit
 ### 30-second example
 
 Search 200 moving-average crossover rules on a **pure random walk** (there is no edge to find), keep the
-best one, and audit the search ([full script](https://github.com/javadzareei/overfit-audit/blob/main/examples/quickstart.py)):
-
-```python
-report = audit(pd.DataFrame(trials), n_boot=2000, pbo_blocks=16, seed=0)
-print(report.to_markdown())
-```
+best one, and audit the search. The code is under [Quick start](https://github.com/javadzareei/overfit-audit#quick-start) and in
+[examples/quickstart.py](https://github.com/javadzareei/overfit-audit/blob/main/examples/quickstart.py).
 
 The best rule looks decent on its own (per-period Sharpe 0.0405, about 0.64 annualised). The audit says
 it is luck:
@@ -36,8 +32,32 @@ it is luck:
 | Reality Check p-value | 0.49 | no evidence any rule beats the benchmark |
 | StepM survivors | 0 | no rule survives the multiple-testing correction |
 
-Run the same audit on your own `T x N` table of strategy returns (rows are periods, columns are the
-variants you tried).
+### Your own backtest
+
+Save a CSV file with one row per period and one column for every variant you tried, also the bad ones:
+
+```text
+date,fast5_slow50,fast5_slow100,fast10_slow50
+2024-01-02,0.0041,0.0000,-0.0012
+2024-01-03,-0.0020,0.0035,0.0007
+...
+```
+
+These are only the first lines. `audit()` needs at least 3 rows, warns below 30, and says something useful from a few
+hundred on.
+
+```python
+import pandas as pd
+from overfit_audit import audit
+
+returns = pd.read_csv("trials.csv", index_col=0)  # index_col=0: the first column holds the dates
+print(audit(returns).to_markdown())
+```
+
+The numbers have to be **returns**, not account values. `audit()` does not notice the difference, and equity
+curves make the main checks look like a triumph. Convert them first with
+`returns = equity.pct_change().iloc[1:]`. [How to read the numbers](https://github.com/javadzareei/overfit-audit#how-to-read-the-numbers) explains the
+report. A good result does not predict or guarantee future performance.
 
 ### Who it is for
 
@@ -80,6 +100,24 @@ For development, from a clone of this repository:
 ```bash
 pip install -e ".[dev]"     # adds pytest, arch (reference tests only), ruff, mypy
 ```
+
+## Command line
+
+Audit a CSV file without writing Python: one row per period, one column per variant you tried.
+
+```console
+$ overfit-audit example trials.csv    # writes made-up returns of 40 rules without any skill
+$ overfit-audit audit trials.csv      # then the same with your own file
+```
+
+The answer comes in plain words: how good the best of that many lucky tries would look, how yours compares, which
+checks it meets, and what they cannot tell. If you kept only the winner, add how many variants you tried
+(`--n-trials 50 --sr-variance no-skill`). If you have account values instead of returns, add `--values equity`.
+[docs/command-line.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/command-line.md) takes you
+through it in five minutes. The command is new and not in release 0.5.0; until the next one, install it with
+`pip install git+https://github.com/javadzareei/overfit-audit`.
+
+A result that meets every bar does not predict or guarantee future performance.
 
 ## Use from Claude Code
 
@@ -163,8 +201,6 @@ print(f"observed={result.observed:.3f}R, null_mean={result.null_mean:.3f}R, p={r
 
 Conventions used across all modules:
 
-- Report labels and lookahead values serialize NaN as JSON null and infinities as the strings "inf" and "-inf".
-
 - **Input shape**: `T x N` matrix with rows in chronological order (oldest
   first) and columns as trials.
 - **Units**: Sharpe ratios are **per period**, never annualised silently. Use
@@ -180,10 +216,12 @@ Conventions used across all modules:
   a winner ranked exactly at the median counts as overfit (`logit = 0`).
 - **Validation**: NaN, infinite values, constant series, and too-short inputs
   raise `ValueError` instead of being silently dropped or filled.
+- **Serialization**: report labels and lookahead values serialize NaN as JSON
+  null and infinities as the strings "inf" and "-inf".
 
 ### Audit a Freqtrade Hyperopt run
 
-Try the [offline Freqtrade example](https://github.com/javadzareei/overfit-audit/blob/main/docs/freqtrade.md#run-the-offline-demo): four synthetic Hyperopt epochs and matching backtest exports in, a Markdown audit out. No Freqtrade install, exchange data, or keys.
+Try the [offline Freqtrade example](https://github.com/javadzareei/overfit-audit/blob/main/docs/freqtrade.md#run-the-offline-demo): four synthetic Hyperopt epochs and matching backtest exports in, a Markdown audit out. It runs from a clone of this repository, with no Freqtrade install, exchange data, or keys.
 
 ## How to read the numbers
 
@@ -194,7 +232,8 @@ Try the [offline Freqtrade example](https://github.com/javadzareei/overfit-audit
   maximum of `n_trials` no-skill trials (`SR_0`), accounting for skewness and
   kurtosis. Values below 0.95 mean the selected Sharpe is not distinguishable
   from selection luck at the 95% level. Always include discarded variants in
-  `n_trials`.
+  `n_trials` and provide the full-search `sr_variance` when their returns
+  are not supplied.
 - **DSR (effective `N`)**: Shown as a secondary diagnostic using the eigenvalue
   participation ratio of the trial correlation matrix, corrected for the
   small-sample bias of sample correlations. The count is still noisy when `N`
