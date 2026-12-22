@@ -19,7 +19,8 @@ and returns a frozen `AuditReport`.
 - `benchmark`: scalar or length-`T` benchmark return series passed to White's
   Reality Check, Hansen's SPA test, and Romano-Wolf StepM. PSR, DSR and PBO
   use `returns` as given; pass returns in excess of the benchmark to measure
-  those against it too.
+  those against it too. With a series, the report also compares the selected
+  trial's Sharpe ratio with the benchmark's.
 - `n_trials`: total number of trials evaluated during the search, including
   variants discarded without saving their returns. Defaults to the number of
   supplied columns `N` and must satisfy `n_trials >= N`.
@@ -62,6 +63,12 @@ For the selected trial $s$ with per-period returns $r_{1,s}, \dots, r_{T,s}$:
    `T < 4 * pbo_blocks` or `N < 2`.
 6. **Data-snooping bootstrap tests**: `reality_check`, `spa` (lower, consistent,
    and upper p-values), and `stepm` at `alpha = 0.05`.
+7. **Sharpe ratio against the benchmark**, only when `benchmark` is a series:
+   `overfit_audit.sharpe.sharpe_difference` of the selected trial, as
+   `sharpe_vs_benchmark`. Its p-value takes the selected trial as the only one
+   tried, so after a search read it as a description and not as a proof; see
+   [sharpe.md](sharpe.md#comparing-two-strategies). For a constant benchmark or
+   fewer than 5 periods it is `None`, and a note says why.
 
 ## Output formats
 
@@ -71,6 +78,7 @@ For the selected trial $s$ with per-period returns $r_{1,s}, \dots, r_{T,s}$:
   papers: the result in one line, each check with its usual bar, what it means and
   what it cannot tell. [command-line.md](command-line.md#4-read-the-answer) lists the rules behind the first line.
   PBO, SPA and StepM are left out when `n_trials` exceeds the supplied columns.
+  The comparison with the benchmark's Sharpe ratio is not in this text.
 - `AuditReport.to_dict()` returns a JSON-safe dictionary containing all summary
   numbers, sub-results, and notes.
 
