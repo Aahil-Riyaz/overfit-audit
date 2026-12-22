@@ -86,7 +86,7 @@ common validation bugs:
 | `bootstrap` | Does any trial beat a benchmark after accounting for data snooping and serial correlation? | Politis-White optimal block length, White's Reality Check, Hansen's SPA, Romano-Wolf StepM | [docs/bootstrap.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/bootstrap.md) |
 | `costs` | How much may trading cost before nothing is left? | `break_even_cost` for the mean return and for a Sharpe ratio, from returns before costs and turnover | [docs/costs.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/costs.md) |
 | `splits` | How do I split time series without label leakage? | Rolling/anchored purged `WalkForward`, `CombinatorialPurgedKFold` with embargo and backtest paths; both usable as `cv` in scikit-learn grid search | [docs/splits.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/splits.md) |
-| `lookahead` | Does a signal function peek into the future or depend on history length? | Truncation check, future perturbation check, warm-up sensitivity check | [docs/lookahead.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/lookahead.md) |
+| `lookahead` | Does a signal function peek into the future or depend on history length? Does the edge survive a trade one bar late? | Truncation check, future perturbation check, warm-up sensitivity check, scan of late positions | [docs/lookahead.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/lookahead.md) |
 | `nulls` | How often does my whole research pipeline claim a discovery on no-skill data, or do my trade entries beat random timing? | GBM, Student-t GARCH(1,1), demeaned stationary block bootstrap, Clopper-Pearson false-positive rate, same-shape random-trade null (`random_trade_null`) | [docs/nulls.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/nulls.md) |
 | `report` | Can I run the core multiple-testing checks together in one call? | `audit()` and `AuditReport` (`to_markdown()`, `to_dict()`) | [docs/report.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/report.md) |
 | `adapters.backtesting_py` | *(Experimental)* How do I audit `Backtest.optimize()` in backtesting.py? | `returns_table` runs every tried parameter set again and reads its equity curve; `params_from_heatmap` (no dependency) | [docs/backtesting_py.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/backtesting_py.md) |
@@ -142,7 +142,7 @@ Install this repository as a Claude Code plugin:
 Included skills:
 
 - `audit-search`: Audits a table of strategy trial returns (`T x N`) with `overfit_audit.audit` and explains DSR, PBO, Reality Check, SPA, and StepM in plain words.
-- `check-lookahead`: Runs truncation, future-perturbation, and warm-up checks from `overfit_audit.lookahead` on a signal function to catch look-ahead leakage and history-length sensitivity.
+- `check-lookahead`: Runs truncation, future-perturbation, and warm-up checks from `overfit_audit.lookahead` on a signal function to catch look-ahead leakage and history-length sensitivity, or a scan of late positions if there are only positions.
 - `trade-null`: Tests a trade list against same-shape random entries in matching time windows with `overfit_audit.nulls.random_trade_null` to separate entry timing from market drift.
 
 ## Quick start

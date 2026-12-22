@@ -35,6 +35,8 @@ Run all three checks from `overfit_audit.lookahead`:
 
 Each returns a `LookaheadReport` with `ok`, `n_compared`, `failures` (up to the first 100 `Failure(check, cut, row_label, column, full_value, other_value)` items), `raise_if_failed()`, and `to_dict()`.
 
+If the user has only positions and no signal function, or wants to know how fast the trades have to be, also run `delay_scan(positions, returns, max_delay=3, max_drop=0.5, alpha=0.05)`. It needs a release after 0.6.0. `positions` is what the backtest multiplies with the instrument's `returns`, usually `signal.shift(1)`: ask, because an unshifted signal shows a leak that the backtest may not have. Missing positions are refused; ask whether they mean 0 or unchanged.
+
 ## 4. How to read every number in plain words
 
 - **`ok`**: `True` if every compared output value matched within `atol + rtol * abs(full)` (with NaN matching NaN); `False` if any mismatch occurred.
@@ -43,11 +45,13 @@ Each returns a `LookaheadReport` with `ok`, `n_compared`, `failures` (up to the 
 - **Truncation failure**: running on `data.iloc[:c]` changed outputs before row `c`—strong evidence of look-ahead leakage (e.g., `shift(-1)`, centred rolling windows, or full-sample scaling).
 - **Future perturbation failure**: permuting and rescaling rows `>= c` changed outputs before row `c`—confirms the signal uses future rows.
 - **Warm-up failure**: starting later (`data.iloc[s:]`) changed the last `last` outputs. This can happen in a causal recursive indicator (such as an EMA) and shows how much history is needed for stable values.
+- **`delay_scan`**: `sharpe[d]` is the per-period Sharpe ratio with every position taken `d` bars late. `sharp_drop=True` means that at least `max_drop` of the best one is lost from one delay to the next (`drop`, at `drop_delay`) and that chance is an unlikely reason (`p_value`).
 
 ## 5. What never to claim
 
 - Never claim a signal is guaranteed leak-free in all cases; these checks only cover the supplied data, sampled cuts/starts, and logic inside `fn`.
 - Never treat a warm-up failure as automatic proof of look-ahead without checking whether the indicator is simply recursive and needs more history.
+- Never call a sharp drop in `delay_scan` proof of look-ahead: a real edge that lasts for one bar shows it too. Never call its absence proof of a clean signal: a leak over several bars fades slowly.
 
 ## Example
 
