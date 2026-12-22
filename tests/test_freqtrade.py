@@ -226,6 +226,12 @@ def test_load_hyperopt_null_epoch_or_loss_names_line(tmp_path: Path, field: str)
         freqtrade.load_hyperopt(path)
 
 
+def test_daily_returns_unknown_timezone() -> None:
+    trades = pd.DataFrame({"close_date": ["2026-01-01"], "profit_abs": [1.0]})
+    with pytest.raises(ValueError, match="Mars/Base"):
+        freqtrade.daily_returns(trades, starting_balance=100.0, tz="Mars/Base")
+
+
 def _copy_backtest(tmp_path: Path) -> Path:
     target = tmp_path / BT_JSON.name
     target.write_bytes(BT_JSON.read_bytes())
