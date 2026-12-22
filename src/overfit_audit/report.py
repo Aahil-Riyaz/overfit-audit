@@ -55,8 +55,10 @@ from overfit_audit.bootstrap import (
 from overfit_audit.pbo import PBOResult, cscv
 from overfit_audit.sharpe import (
     DeflatedSharpe,
+    SharpeDifference,
     deflated_sharpe_ratio,
     probabilistic_sharpe_ratio,
+    sharpe_difference,
 )
 from overfit_audit.trials import EffectiveTrials, effective_n, trial_sharpes
 
@@ -172,6 +174,21 @@ def _small_sample_warning(n_obs: int) -> str | None:
     )
 
 
+def _benchmark_note(comparison: SharpeDifference, n_trials: int) -> str:
+    direction = "above" if comparison.difference >= 0.0 else "below"
+    note = (
+        f"The selected Sharpe ratio is {abs(comparison.difference):.4f} per period {direction} the "
+        f"benchmark's ({comparison.sharpe_benchmark:.4f}); the two-sided p-value for equal Sharpe "
+        f"ratios is {comparison.p_value:.3f}."
+    )
+    if n_trials > 1:
+        note += (
+            f" It takes the selected trial as the only one tried and does not count the search "
+            f"over {n_trials}."
+        )
+    return note
+
+
 def _build_notes(
     *,
     n_obs: int,
@@ -186,6 +203,7 @@ def _build_notes(
     rc_result: RealityCheckResult,
     spa_result: SPAResult,
     stepm_result: StepMResult,
+    benchmark_note: str | None,
     small_sample_warning: str | None,
 ) -> list[str]:
     notes: list[str] = []
@@ -268,6 +286,9 @@ def _build_notes(
             f"StepM (alpha = {stepm_result.alpha:.2f}) identified no trials beating the benchmark."
         )
 
+    if benchmark_note is not None:
+        notes.append(benchmark_note)
+
     if small_sample_warning is not None:
         notes.append(small_sample_warning)
 
@@ -319,6 +340,11 @@ class AuditReport:
         Sentence saying that the Reality Check, SPA and StepM p-values are
         unreliable, set when ``n_obs < SMALL_SAMPLE_T``; otherwise ``None``.
         The same sentence is the last entry of ``notes``.
+    sharpe_vs_benchmark : SharpeDifference or None
+        Test of ``selected`` against the Sharpe ratio of the benchmark series, from
+        :func:`overfit_audit.sharpe.sharpe_difference`. ``None`` when the benchmark
+        is a single number, or when the test is not possible; ``notes`` then says
+        why. It does not correct for the search.
     """
 
     selected: Hashable
@@ -338,6 +364,7 @@ class AuditReport:
     stepm: StepMResult
     notes: list[str]
     small_sample_warning: str | None = None
+    sharpe_vs_benchmark: SharpeDifference | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize the full audit report to a JSON-safe dictionary.
@@ -365,6 +392,9 @@ class AuditReport:
             "stepm": self.stepm.to_dict(),
             "notes": list(self.notes),
             "small_sample_warning": self.small_sample_warning,
+            "sharpe_vs_benchmark": (
+                self.sharpe_vs_benchmark.to_dict() if self.sharpe_vs_benchmark is not None else None
+            ),
         }
 
     def explain(self, *, periods_per_year: float | None = None) -> str:
@@ -456,6 +486,15 @@ class AuditReport:
             ),
             ("StepM survivors", stepm_val, stepm_detail),
         ]
+        if self.sharpe_vs_benchmark is not None:
+            rows.append(
+                (
+                    "Sharpe minus benchmark Sharpe",
+                    f"{self.sharpe_vs_benchmark.difference:.4f}",
+                    f"p = {self.sharpe_vs_benchmark.p_value:.4f} (two-sided, one comparison), "
+                    f"benchmark Sharpe = {self.sharpe_vs_benchmark.sharpe_benchmark:.4f}",
+                )
+            )
 
         lines = [
             "| Check | Value | Details |",
@@ -503,7 +542,8 @@ def audit(
         broken by lowest column index).
     benchmark : float or array-like, default 0.0
         Per-period benchmark return passed to Reality Check, SPA, and StepM
-        (scalar or length-``T`` series).
+        (scalar or length-``T`` series). With a series, the report also tests the
+        selected trial's Sharpe ratio against the benchmark's.
     n_trials : int, optional
         Total number of trials tried during the search, including variants whose
         returns were discarded. Defaults to the number of supplied columns ``N``
@@ -676,6 +716,22 @@ def audit(
         seed=rng,
     )
 
+    benchmark_result: SharpeDifference | None = None
+    benchmark_note: str | None = None
+    if np.ndim(benchmark) > 0:
+        # The bootstrap tests above have already refused a benchmark that does not fit.
+        selected_series = (
+            pd.Series(selected_returns, index=returns.index)
+            if isinstance(returns, (pd.DataFrame, pd.Series))
+            else selected_returns
+        )
+        try:
+            benchmark_result = sharpe_difference(selected_series, benchmark)
+        except ValueError as exc:
+            benchmark_note = f"Sharpe comparison with the benchmark skipped: {exc}."
+        else:
+            benchmark_note = _benchmark_note(benchmark_result, total_trials)
+
     small_sample_warning = _small_sample_warning(n_obs)
     notes = _build_notes(
         n_obs=n_obs,
@@ -690,6 +746,7 @@ def audit(
         rc_result=rc_result,
         spa_result=spa_result,
         stepm_result=stepm_result,
+        benchmark_note=benchmark_note,
         small_sample_warning=small_sample_warning,
     )
 
@@ -711,4 +768,5 @@ def audit(
         stepm=stepm_result,
         notes=notes,
         small_sample_warning=small_sample_warning,
+        sharpe_vs_benchmark=benchmark_result,
     )

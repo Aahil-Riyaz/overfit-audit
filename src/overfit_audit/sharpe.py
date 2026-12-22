@@ -19,23 +19,31 @@ Journal of Portfolio Management 40(5), 94-107.
 
 Mertens, E. (2002). Comments on variance of the IID estimator in Lo (2002).
 Working paper (the variance term used by PSR).
+
+Memmel, C. (2003). Performance hypothesis testing with the Sharpe ratio.
+Finance Letters 1(1), 21-23.
+
+Ledoit, O. and Wolf, M. (2008). Robust performance hypothesis testing with the
+Sharpe ratio. Journal of Empirical Finance 15(5), 850-859.
 """
 
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Any, Literal
 
 import numpy as np
 from scipy import integrate, special
 
 from overfit_audit._validation import SHARPE_REL_TOL, as_returns_1d
+from overfit_audit.bootstrap import _align_benchmark
 
 __all__ = [
     "EULER_GAMMA",
     "Moments",
     "DeflatedSharpe",
+    "SharpeDifference",
     "annualise",
     "deannualise",
     "sharpe_ratio",
@@ -49,6 +57,7 @@ __all__ = [
     "expected_max_sharpe",
     "dsr_from_stats",
     "deflated_sharpe_ratio",
+    "sharpe_difference",
 ]
 
 EULER_GAMMA = 0.5772156649015329
@@ -384,3 +393,189 @@ def deflated_sharpe_ratio(
         method=method,
     )
 
+
+@dataclass(frozen=True)
+class SharpeDifference:
+    """Result of :func:`sharpe_difference`.
+
+    ``difference`` is ``sharpe - sharpe_benchmark`` per period, ``statistic`` is
+    ``difference / std_error`` and ``p_value`` is two-sided. ``hac_lags`` is the
+    number of autocovariances used, ``None`` for ``method="memmel"``.
+    """
+
+    sharpe: float
+    sharpe_benchmark: float
+    difference: float
+    std_error: float
+    statistic: float
+    p_value: float
+    correlation: float
+    n_obs: int
+    method: str
+    hac_lags: int | None
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return all fields as a JSON-safe dictionary."""
+        return asdict(self)
+
+
+def _bartlett_lags(hac_lags: int | None, n_obs: int) -> int:
+    """Check ``hac_lags`` or choose ``floor(4 * (n_obs / 100)**(2/9))``."""
+    if hac_lags is None:
+        return int(4.0 * (n_obs / 100.0) ** (2.0 / 9.0))
+    if (
+        isinstance(hac_lags, (bool, np.bool_))
+        or not isinstance(hac_lags, (int, np.integer))
+        or not 0 <= hac_lags < n_obs
+    ):
+        raise ValueError(
+            f"hac_lags must be an integer between 0 and n_obs - 1 ({n_obs - 1}), got {hac_lags!r}"
+        )
+    return int(hac_lags)
+
+
+def sharpe_difference(
+    returns: Any,
+    benchmark: Any,
+    *,
+    method: Literal["hac", "memmel"] = "hac",
+    hac_lags: int | None = None,
+) -> SharpeDifference:
+    """Test whether two return series have the same per-period Sharpe ratio.
+
+    Use it for **one** comparison that was named before looking at the results,
+    for example a finished strategy against the index it should replace. It does
+    not correct for a search: to ask whether the best of many variants beats a
+    benchmark, use :func:`overfit_audit.bootstrap.spa` on all of them.
+
+    Parameters
+    ----------
+    returns, benchmark : array-like or pandas.Series
+        Per-period returns of the two series over the same periods, at least five.
+        Two pandas inputs are aligned by index, and labels that do not match are
+        refused. Anything else is compared row by row.
+    method : {"hac", "memmel"}, default "hac"
+        ``"hac"`` allows for fat tails, skewness, changing volatility and
+        autocorrelation. ``"memmel"`` is the Jobson-Korkie test with Memmel's
+        correction, which assumes normal returns that are independent over time.
+    hac_lags : int, optional
+        Number of autocovariances for ``method="hac"``, with Bartlett weights.
+        Defaults to ``floor(4 * (T / 100)**(2/9))``, which is 4 for 250 periods.
+        0 allows for non-normal returns but not for autocorrelation.
+
+    Returns
+    -------
+    SharpeDifference
+        Both Sharpe ratios, their difference, its standard error and the
+        two-sided p-value from the normal distribution.
+
+    Raises
+    ------
+    ValueError
+        If the series are invalid, nearly constant, of different length or not on
+        the same index, if an option is invalid, or if the standard error is 0
+        although the Sharpe ratios differ.
+
+    Notes
+    -----
+    With standardised returns ``z``, one period contributes
+    ``z - SR * (z**2 - 1) / 2`` to the estimation error of a Sharpe ratio.
+    ``"hac"`` takes the Newey-West long-run variance ``V`` of the difference
+    between the two contributions, which is the delta method of Ledoit and Wolf
+    (2008), and their small-sample factor: ``std_error = sqrt(V / (T - 4))``.
+    ``"memmel"`` uses
+    ``V = 2 - 2*rho + (SR_1**2 + SR_2**2 - 2*SR_1*SR_2*rho**2) / 2`` and
+    ``std_error = sqrt(V / (T - 1))`` as elsewhere in this module; the paper
+    divides by ``T``.
+
+    Both are large-sample tests. ``docs/sharpe.md`` shows how often they reject
+    two equal Sharpe ratios in short and in autocorrelated samples.
+
+    When one series is a positive multiple of the other, the Sharpe ratios are
+    equal, the standard error is 0 and the p-value is 1.
+
+    References
+    ----------
+    Jobson, J. D. and Korkie, B. M. (1981). Performance hypothesis testing with
+    the Sharpe and Treynor measures. Journal of Finance 36(4), 889-908.
+
+    Memmel, C. (2003). Performance hypothesis testing with the Sharpe ratio.
+    Finance Letters 1(1), 21-23.
+
+    Ledoit, O. and Wolf, M. (2008). Robust performance hypothesis testing with
+    the Sharpe ratio. Journal of Empirical Finance 15(5), 850-859.
+
+    Newey, W. K. and West, K. D. (1987). A simple, positive semi-definite,
+    heteroskedasticity and autocorrelation consistent covariance matrix.
+    Econometrica 55(3), 703-708.
+    """
+    if method not in ("hac", "memmel"):
+        raise ValueError(f"method must be 'hac' or 'memmel', got {method!r}")
+    if method == "memmel" and hac_lags is not None:
+        raise ValueError("hac_lags is only used by method='hac'")
+
+    benchmark = _align_benchmark(returns, benchmark)
+    x = as_returns_1d(returns, min_obs=5)
+    y = as_returns_1d(benchmark, name="benchmark", min_obs=5)
+    n = int(x.size)
+    if y.size != n:
+        raise ValueError(f"returns and benchmark must have the same length, got {n} and {y.size}")
+    sr_x = sharpe_ratio(x)
+    try:
+        sr_y = sharpe_ratio(y)
+    except ValueError:
+        raise ValueError(
+            "benchmark has zero standard deviation or is nearly constant, so it has no Sharpe "
+            "ratio; use probabilistic_sharpe_ratio on the excess returns instead"
+        ) from None
+
+    z_x = (x - x.mean()) / x.std()
+    z_y = (y - y.mean()) / y.std()
+    gap = sr_x - sr_y
+    # 1 - rho without the cancellation that makes it inexact for nearly equal series.
+    one_minus_rho = float(np.mean((z_x - z_y) ** 2)) / 2.0
+
+    lags: int | None = None
+    if method == "memmel":
+        variance = (
+            2.0 * one_minus_rho
+            + gap**2 / 2.0
+            + sr_x * sr_y * one_minus_rho * (2.0 - one_minus_rho)
+        )
+        std_error = math.sqrt(max(variance, 0.0) / (n - 1.0))
+    else:
+        lags = _bartlett_lags(hac_lags, n)
+        error = z_x - z_y - (sr_x * (z_x**2 - 1.0) - sr_y * (z_y**2 - 1.0)) / 2.0
+        variance = float(error @ error) / n
+        for lag in range(1, lags + 1):
+            weight = 1.0 - lag / (lags + 1.0)
+            variance += 2.0 * weight * float(error[lag:] @ error[:-lag]) / n
+        std_error = math.sqrt(max(variance, 0.0) / (n - 4.0))
+
+    # Differences this small come from rounding, not from the returns.
+    rounding = SHARPE_REL_TOL * math.sqrt(1.0 + sr_x**2 + sr_y**2)
+    exact = std_error <= rounding
+    if exact:
+        std_error = 0.0
+    if abs(gap) <= rounding:
+        gap, statistic, p_value = 0.0, 0.0, 1.0
+    elif exact:
+        raise ValueError(
+            "the standard error of the Sharpe difference is 0 although the Sharpe ratios differ; "
+            "the sample is too short or too regular to test"
+        )
+    else:
+        statistic = gap / std_error
+        p_value = float(2.0 * special.ndtr(-abs(statistic)))
+    return SharpeDifference(
+        sharpe=sr_x,
+        sharpe_benchmark=sr_y,
+        difference=gap,
+        std_error=std_error,
+        statistic=statistic,
+        p_value=p_value,
+        correlation=min(1.0, max(-1.0, 1.0 - one_minus_rho)),
+        n_obs=n,
+        method=method,
+        hac_lags=lags,
+    )

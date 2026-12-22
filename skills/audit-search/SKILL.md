@@ -43,6 +43,7 @@ Inspect `report.to_markdown()` (and `report.to_dict()` if you need structured va
 - **PBO (CSCV)**: fraction of combinatorially symmetric splits where the in-sample winner ranks at or below the out-of-sample median. Values near or above `0.50` indicate in-sample selection did no better than chance out of sample. Also report `prob_oos_loss` when PBO is computed.
 - **Reality Check & SPA p-values**: stationary-bootstrap tests of whether the best trial beats the benchmark after multiple testing and serial correlation. Hansen's `p_consistent` is bounded by `p_lower` and `p_upper` and is typically more powerful than White's Reality Check when poor variants are included.
 - **StepM survivors**: trials that remain significant at familywise error rate `alpha = 0.05` under Romano-Wolf stepwise testing.
+- **Sharpe minus benchmark Sharpe** (only with a benchmark series): gap between the two per-period Sharpe ratios with a two-sided p-value. It ignores the search, so never present it as proof for a trial that was picked as the best.
 
 ## 5. What never to claim
 

@@ -80,7 +80,7 @@ common validation bugs:
 
 | Module | Question | Methods | Docs |
 | --- | --- | --- | --- |
-| `sharpe` | Is the Sharpe ratio above zero, or above what the best of *N* no-skill trials would show? | Probabilistic Sharpe ratio (PSR), deflated Sharpe ratio (DSR), minimum track record length (MinTRL) | [docs/sharpe.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/sharpe.md) |
+| `sharpe` | Is the Sharpe ratio above zero, or above what the best of *N* no-skill trials would show? Do two strategies differ? | Probabilistic Sharpe ratio (PSR), deflated Sharpe ratio (DSR), minimum track record length (MinTRL), Sharpe ratio difference (Ledoit-Wolf, Memmel) | [docs/sharpe.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/sharpe.md) |
 | `trials` | How many effectively independent trials are in the search? | Per-period trial Sharpes, eigenvalue participation ratio, correlation clustering | [docs/trials.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/trials.md) |
 | `pbo` | How often does the in-sample winner underperform out of sample? | Combinatorially symmetric cross-validation (CSCV), PBO, rank logits, degradation fit | [docs/pbo.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/pbo.md) |
 | `bootstrap` | Does any trial beat a benchmark after accounting for data snooping and serial correlation? | Politis-White optimal block length, White's Reality Check, Hansen's SPA, Romano-Wolf StepM | [docs/bootstrap.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/bootstrap.md) |
@@ -300,10 +300,14 @@ Try the [offline Freqtrade example](https://github.com/javadzareei/overfit-audit
   limits illustrated in the case of the binomial*. Biometrika 26(4), 404–413.
 - Hansen, P. R. (2005). *A test for superior predictive ability*. Journal of
   Business and Economic Statistics 23(4), 365–380.
+- Ledoit, O. and Wolf, M. (2008). *Robust performance hypothesis testing with
+  the Sharpe ratio*. Journal of Empirical Finance 15(5), 850–859.
 - Lopez de Prado, M. (2018). *Advances in Financial Machine Learning*,
   Chapters 7 and 12. Wiley.
 - Masters, T. (2020). *Permutation and Randomization Tests for Trading System
   Development: Algorithms in C++*. Independently Published.
+- Memmel, C. (2003). *Performance hypothesis testing with the Sharpe ratio*.
+  Finance Letters 1(1), 21–23.
 - Mertens, E. (2002). *Comments on variance of the IID estimator in Lo (2002)*.
   Working paper.
 - Patton, A., Politis, D. N. and White, H. (2009). *Correction to "Automatic
