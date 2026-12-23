@@ -38,6 +38,9 @@ Export files, and each JSON member inside a `.zip`, are read only up to
 before being read into memory. `load_hyperopt` applies the same limit to the
 `.fthypt` file.
 
+`load_hyperopt` warns once if a file carries a `fthypt_fileversion` other
+than 2, the version it is written for, and reads the file anyway.
+
 ### `daily_returns(trades, starting_balance, tz="UTC") -> pandas.Series`
 
 Converts a strategy's trade table into a contiguous series of daily realised

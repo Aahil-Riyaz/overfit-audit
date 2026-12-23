@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import warnings
 import zipfile
 from pathlib import Path
 
@@ -224,6 +225,60 @@ def test_load_hyperopt_null_epoch_or_loss_names_line(tmp_path: Path, field: str)
     path.write_text(json.dumps(good) + "\n" + json.dumps(bad) + "\n", encoding="utf-8")
     with pytest.raises(ValueError, match="line 2 of"):
         freqtrade.load_hyperopt(path)
+
+
+def _write_hyperopt(tmp_path: Path, records: list[dict]) -> Path:
+    path = tmp_path / "epochs.fthypt"
+    path.write_text(
+        "\n".join(json.dumps(record) for record in records) + "\n",
+        encoding="utf-8",
+    )
+    return path
+
+
+def test_load_hyperopt_known_version_no_warning(tmp_path: Path) -> None:
+    path = _write_hyperopt(
+        tmp_path, [{"fthypt_fileversion": 2, "current_epoch": 1, "loss": 0.5}]
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        df = freqtrade.load_hyperopt(path)
+    assert len(df) == 1
+
+
+def test_load_hyperopt_unknown_version_warns_once_and_loads(tmp_path: Path) -> None:
+    path = _write_hyperopt(
+        tmp_path,
+        [
+            {"fthypt_fileversion": 3, "current_epoch": 1, "loss": 0.5},
+            {"fthypt_fileversion": 3, "current_epoch": 2, "loss": 0.4},
+        ],
+    )
+    with pytest.warns(UserWarning, match="fthypt_fileversion 3") as caught:
+        df = freqtrade.load_hyperopt(path)
+    assert len(caught) == 1
+    assert df["epoch"].tolist() == [1, 2]
+
+
+def test_load_hyperopt_missing_version_no_warning(tmp_path: Path) -> None:
+    path = _write_hyperopt(tmp_path, [{"current_epoch": 1, "loss": 0.5}])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        df = freqtrade.load_hyperopt(path)
+    assert len(df) == 1
+
+
+@pytest.mark.parametrize("version", [[3], {"major": 3}])
+def test_load_hyperopt_unhashable_version_warns_and_loads(
+    tmp_path: Path, version: object
+) -> None:
+    path = _write_hyperopt(
+        tmp_path,
+        [{"fthypt_fileversion": version, "current_epoch": 1, "loss": 0.5}],
+    )
+    with pytest.warns(UserWarning, match="fthypt_fileversion"):
+        df = freqtrade.load_hyperopt(path)
+    assert len(df) == 1
 
 
 def test_daily_returns_unknown_timezone() -> None:

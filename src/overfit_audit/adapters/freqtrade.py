@@ -29,6 +29,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import warnings
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -39,6 +40,11 @@ import pandas as pd
 __all__ = ["daily_returns", "load_backtest", "load_hyperopt"]
 
 _LAST_RESULT_FILENAME = ".last_result.json"
+
+#: ``fthypt_fileversion`` value this loader is written against. Freqtrade
+#: stamps it on every epoch record when saving hyperopt results
+#: (``freqtrade/optimize/hyperopt/hyperopt.py``).
+_KNOWN_FTHYPT_FILEVERSION = 2
 
 #: Largest export file, or uncompressed ``.zip`` member, the loaders will read.
 #: A real backtest or hyperopt export is far smaller; the cap only stops a
@@ -439,6 +445,7 @@ def load_hyperopt(path: str | os.PathLike[str]) -> pd.DataFrame:
         raise _too_large(str(target), size)
 
     rows: list[dict[str, Any]] = []
+    warned_versions: set[str] = set()
     with target.open("r", encoding="utf-8") as fh:
         for line_no, raw_line in enumerate(fh, start=1):
             stripped = raw_line.strip()
@@ -450,6 +457,21 @@ def load_hyperopt(path: str | os.PathLike[str]) -> pd.DataFrame:
                 raise ValueError(f"invalid JSON on line {line_no} of {target}") from exc
             if not isinstance(record, dict):
                 raise ValueError(f"line {line_no} of {target} must be a JSON object")
+            version = record.get("fthypt_fileversion")
+            if (
+                version is not None
+                and version != _KNOWN_FTHYPT_FILEVERSION
+                and repr(version) not in warned_versions
+            ):
+                warned_versions.add(repr(version))
+                warnings.warn(
+                    f"{target} has fthypt_fileversion {version!r}, but this "
+                    f"loader is written for version "
+                    f"{_KNOWN_FTHYPT_FILEVERSION}; reading it anyway, "
+                    "results may be wrong if the format changed",
+                    UserWarning,
+                    stacklevel=2,
+                )
             if "current_epoch" not in record or "loss" not in record:
                 raise ValueError(
                     f"line {line_no} of {target} is missing 'current_epoch' or 'loss'"
