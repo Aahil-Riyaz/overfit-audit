@@ -35,7 +35,7 @@ Run all three checks from `overfit_audit.lookahead`:
 
 Each returns a `LookaheadReport` with `ok`, `n_compared`, `failures` (up to the first 100 `Failure(check, cut, row_label, column, full_value, other_value)` items), `raise_if_failed()`, and `to_dict()`.
 
-If the user has only positions and no signal function, or wants to know how fast the trades have to be, also run `delay_scan(positions, returns, max_delay=3, max_drop=0.5, alpha=0.05)`. It needs a release after 0.6.0. `positions` is what the backtest multiplies with the instrument's `returns`, usually `signal.shift(1)`: ask, because an unshifted signal shows a leak that the backtest may not have. Missing positions are refused; ask whether they mean 0 or unchanged.
+If the user has only positions and no signal function, or wants to know how fast the trades have to be, also run `delay_scan(positions, returns, max_delay=3, max_drop=0.5, alpha=0.05)`. It needs 0.7.0 or newer. `positions` is what the backtest multiplies with the instrument's `returns`, usually `signal.shift(1)`: ask, because an unshifted signal shows a leak that the backtest may not have. Missing positions are refused; ask whether they mean 0 or unchanged.
 
 ## 4. How to read every number in plain words
 

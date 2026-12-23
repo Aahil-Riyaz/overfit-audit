@@ -10,8 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.7.0] - 2026-12-23
 
 You can now audit a whole backtesting.py or vectorbt parameter search in two lines, and let a script or CI job stop
-when the best result looks like luck. Nothing has to be changed when you upgrade. Two outputs grow: `to_dict()` and
-`--json` have the new key `sharpe_vs_benchmark`, and `audit()` with a benchmark series reports one more comparison.
+when the best result looks like luck. One call can now stop or give another p-value: a benchmark given as a one-column
+DataFrame is matched to the returns by its index, see "Fixed". Two outputs grow: `to_dict()` and `--json` have the new
+key `sharpe_vs_benchmark`, and `audit()` with a benchmark series reports one more comparison.
 
 ### Added
 
@@ -29,6 +30,9 @@ when the best result looks like luck. Nothing has to be changed when you upgrade
 
 ### Fixed
 
+- A benchmark given as a one-column DataFrame is matched to the returns by its index in `audit()`, `reality_check`,
+  `spa` and `stepm`, as a Series already was. Before, its index was ignored, so rows in another order gave a wrong
+  p-value; now an index that does not match is refused.
 - The CLI exits quietly when a reader such as `head` closes the output pipe early. Thanks to @Aahil-Riyaz.
 
 ## [0.6.0] - 2026-12-22
@@ -276,7 +280,9 @@ First public release.
 - Module documentation under `docs/`, quick-start example
   `examples/quickstart.py`, `CONTRIBUTING.md`, and `CITATION.cff`.
 
-[Unreleased]: https://github.com/javadzareei/overfit-audit/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/javadzareei/overfit-audit/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/javadzareei/overfit-audit/compare/v0.6.0...v0.7.0
+[0.6.0]: https://github.com/javadzareei/overfit-audit/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/javadzareei/overfit-audit/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/javadzareei/overfit-audit/releases/tag/v0.4.0
 [0.3.0]: https://github.com/javadzareei/overfit-audit/releases/tag/v0.3.0
