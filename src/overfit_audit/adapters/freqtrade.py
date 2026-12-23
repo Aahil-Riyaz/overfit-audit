@@ -445,7 +445,7 @@ def load_hyperopt(path: str | os.PathLike[str]) -> pd.DataFrame:
         raise _too_large(str(target), size)
 
     rows: list[dict[str, Any]] = []
-    warned_versions: set[Any] = set()
+    warned_versions: set[str] = set()
     with target.open("r", encoding="utf-8") as fh:
         for line_no, raw_line in enumerate(fh, start=1):
             stripped = raw_line.strip()
@@ -461,9 +461,9 @@ def load_hyperopt(path: str | os.PathLike[str]) -> pd.DataFrame:
             if (
                 version is not None
                 and version != _KNOWN_FTHYPT_FILEVERSION
-                and version not in warned_versions
+                and repr(version) not in warned_versions
             ):
-                warned_versions.add(version)
+                warned_versions.add(repr(version))
                 warnings.warn(
                     f"{target} has fthypt_fileversion {version!r}, but this "
                     f"loader is written for version "

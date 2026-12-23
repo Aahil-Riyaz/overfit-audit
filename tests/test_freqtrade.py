@@ -268,6 +268,19 @@ def test_load_hyperopt_missing_version_no_warning(tmp_path: Path) -> None:
     assert len(df) == 1
 
 
+@pytest.mark.parametrize("version", [[3], {"major": 3}])
+def test_load_hyperopt_unhashable_version_warns_and_loads(
+    tmp_path: Path, version: object
+) -> None:
+    path = _write_hyperopt(
+        tmp_path,
+        [{"fthypt_fileversion": version, "current_epoch": 1, "loss": 0.5}],
+    )
+    with pytest.warns(UserWarning, match="fthypt_fileversion"):
+        df = freqtrade.load_hyperopt(path)
+    assert len(df) == 1
+
+
 def test_daily_returns_unknown_timezone() -> None:
     trades = pd.DataFrame({"close_date": ["2026-01-01"], "profit_abs": [1.0]})
     with pytest.raises(ValueError, match="Mars/Base"):
