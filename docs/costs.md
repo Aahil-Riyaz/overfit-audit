@@ -1,7 +1,6 @@
 # Break-even transaction cost
 
-> New since 0.6.0 and not in a release yet. Until then install it from GitHub:
-> `pip install "git+https://github.com/javadzareei/overfit-audit"`
+> New in 0.7.0. If your version is older, update it with `pip install --upgrade overfit-audit`.
 
 How much may trading cost before a strategy stops earning anything? `break_even_cost()` answers with one number that you
 can compare with your fees, spread and slippage. It needs two series: the return of each period **before costs**, and how

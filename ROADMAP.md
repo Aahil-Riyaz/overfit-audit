@@ -1,10 +1,11 @@
 # overfit-audit roadmap
 
-Version `0.6.0` (the current release) covers the deflated Sharpe ratio and related Sharpe statistics, effective trial counts,
+Version `0.7.0` (the current release) covers the deflated Sharpe ratio and related Sharpe statistics, effective trial counts,
 probability of backtest overfitting (CSCV), White's Reality Check, Hansen's SPA, Romano-Wolf StepM,
 purged walk-forward and combinatorial purged cross-validation, look-ahead checks, null models and a
-same-shape random-trade null, a one-call `audit()` report, a command line for CSV files, an experimental Freqtrade reader and a
-Claude Code plugin.
+same-shape random-trade null, a one-call `audit()` report, a command line for CSV files with a pass or fail result for CI,
+adapters for backtesting.py and vectorbt, a comparison of two Sharpe ratios, the break-even transaction cost, an experimental
+Freqtrade reader and a Claude Code plugin.
 
 <!-- status:start -->
 ## Current status

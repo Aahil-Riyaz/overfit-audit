@@ -1,7 +1,6 @@
 # backtesting.py adapter (experimental)
 
-> New since 0.6.0 and not in a release yet. Until then install it from GitHub:
-> `pip install "git+https://github.com/javadzareei/overfit-audit"`
+> New in 0.7.0. If your version is older, update it with `pip install --upgrade overfit-audit`.
 
 `overfit_audit.adapters.backtesting_py` audits a parameter search made with `Backtest.optimize()`.
 [backtesting.py](https://github.com/kernc/backtesting.py) (AGPL-3.0) is not a dependency of `overfit-audit`, is never

@@ -10,7 +10,7 @@
 `overfit-audit` answers that with the standard statistics from the backtest-overfitting literature
 (deflated Sharpe ratio, probability of backtest overfitting, White's Reality Check, Hansen's SPA,
 Romano-Wolf StepM), plus checks for look-ahead leaks and purged walk-forward splits. It needs only
-numpy, scipy and pandas. Status: alpha (`0.6.0`).
+numpy, scipy and pandas. Status: alpha (`0.7.0`).
 
 ```bash
 pip install overfit-audit
@@ -124,7 +124,7 @@ checks it meets, and what they cannot tell. If you kept only the winner, add how
 through it in five minutes. The command is new in 0.6.0.
 
 For scripts and CI, `overfit-audit audit trials.csv --strict` ends with PASS or FAIL and exit code 0 or 1, so a job can
-stop when the best result looks like luck (needs a version after 0.6.0). The
+stop when the best result looks like luck (new in 0.7.0). The
 [guide](https://github.com/javadzareei/overfit-audit/blob/main/docs/command-line.md#pass-or-fail-for-scripts-and-ci)
 lists the bars and the exit codes.
 
@@ -232,8 +232,8 @@ Conventions used across all modules:
 
 ### Audit a backtesting.py search
 
-Ask `optimize()` for its heatmap and pass it on. Not in release 0.6.0 yet; the
-[guide](https://github.com/javadzareei/overfit-audit/blob/main/docs/backtesting_py.md) says how to install it and has a complete example.
+Ask `optimize()` for its heatmap and pass it on (new in 0.7.0). The
+[guide](https://github.com/javadzareei/overfit-audit/blob/main/docs/backtesting_py.md) has a complete example.
 
 ```python
 from overfit_audit import audit

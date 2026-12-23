@@ -59,3 +59,5 @@ Maintainer: [@javadzareei](https://github.com/javadzareei)
   - [#105](https://github.com/javadzareei/overfit-audit/pull/105) Document auditing probabilistic forecasts with an offline example
 - [@NANA-YMS](https://github.com/NANA-YMS)
   - [#96](https://github.com/javadzareei/overfit-audit/pull/96) Warn when StepM uses few bootstrap draws
+- [@Aahil-Riyaz](https://github.com/Aahil-Riyaz)
+  - [#121](https://github.com/javadzareei/overfit-audit/pull/121) Exit quietly when a reader closes the output pipe
