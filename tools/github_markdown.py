@@ -29,7 +29,9 @@ from markdown.util import AtomicString
 # Higher than the backtick pattern (190), so the code span inside the dollars
 # is read as math, not as code.
 MATH_PRIORITY = 195
-MATH_PATTERN = r"\$`(?P<math>[^`\n]+?)`\$"
+# Not after a backtick or backslash, so code spans such as `$` or `$` and an
+# escaped \$ stay as they are.
+MATH_PATTERN = r"(?<![`\\])\$`(?P<math>[^`\n]+?)`\$(?!`)"
 
 # After whitespace normalisation (30), before fenced blocks are taken out (25).
 LIST_PRIORITY = 28
