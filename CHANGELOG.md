@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-23
+
+You can now audit a whole backtesting.py or vectorbt parameter search in two lines, and let a script or CI job stop
+when the best result looks like luck. One call can now stop or give another p-value: a benchmark given as a one-column
+DataFrame is matched to the returns by its index, see "Fixed". Two outputs grow: `to_dict()` and `--json` have the new
+key `sharpe_vs_benchmark`, and `audit()` with a benchmark series reports one more comparison.
+
+### Added
+
+- Adapters for backtesting.py and vectorbt: `returns_table()` turns a whole parameter search into the table that
+  `audit()` reads, and `returns_from_equity()` does it for equity curves from any other tool.
+  Guides: [backtesting.py](docs/backtesting_py.md), [vectorbt](docs/vectorbt.md), [equity curves](docs/equity.md).
+- `overfit-audit audit FILE --strict` ends with PASS or FAIL and exit code 0 or 1 for scripts and CI. The bars can be
+  moved, and `--json` holds the result as `gate`.
+- `lookahead.delay_scan` repeats a backtest with every position taken 0 to 3 bars late and says whether the Sharpe
+  ratio drops more sharply than chance explains, which is what a strategy does that uses a price too early.
+- `sharpe.sharpe_difference` tests whether two strategies have the same Sharpe ratio (Ledoit-Wolf with Newey-West
+  weights, or Memmel), and `audit()` reports it when the benchmark is a series.
+- `costs.break_even_cost` gives the transaction cost at which a strategy's mean return and Sharpe ratio fall to zero or
+  to a target, from returns before costs and turnover.
+
+### Fixed
+
+- A benchmark given as a one-column DataFrame is matched to the returns by its index in `audit()`, `reality_check`,
+  `spa` and `stepm`, as a Series already was. Before, its index was ignored, so rows in another order gave a wrong
+  p-value; now an index that does not match is refused.
+- The CLI exits quietly when a reader such as `head` closes the output pipe early. Thanks to @Aahil-Riyaz.
+
 ## [0.6.0] - 2026-12-22
 
 You can now audit a CSV file without writing Python. One change can stop code that ran before: `audit()`
@@ -252,7 +280,9 @@ First public release.
 - Module documentation under `docs/`, quick-start example
   `examples/quickstart.py`, `CONTRIBUTING.md`, and `CITATION.cff`.
 
-[Unreleased]: https://github.com/javadzareei/overfit-audit/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/javadzareei/overfit-audit/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/javadzareei/overfit-audit/compare/v0.6.0...v0.7.0
+[0.6.0]: https://github.com/javadzareei/overfit-audit/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/javadzareei/overfit-audit/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/javadzareei/overfit-audit/releases/tag/v0.4.0
 [0.3.0]: https://github.com/javadzareei/overfit-audit/releases/tag/v0.3.0

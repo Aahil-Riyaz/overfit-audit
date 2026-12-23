@@ -51,8 +51,7 @@ decays by a factor of `(1 - alpha)^m` after `m` further observations.
 
 ## Late positions
 
-> New since 0.6.0 and not in a release yet. Until then install it from GitHub:
-> `pip install "git+https://github.com/javadzareei/overfit-audit"`
+> New in 0.7.0. If your version is older, update it with `pip install --upgrade overfit-audit`.
 
 The checks above need the signal function. `delay_scan()` needs only the positions, so it works with the output of any
 backtester. It repeats the backtest with every position taken 0, 1, 2 and 3 bars late. A strategy that uses a price before

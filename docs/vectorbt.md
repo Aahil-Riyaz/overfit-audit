@@ -1,7 +1,6 @@
 # vectorbt adapter (experimental)
 
-> New since 0.6.0 and not in a release yet. Until then install it from GitHub:
-> `pip install "git+https://github.com/javadzareei/overfit-audit"`
+> New in 0.7.0. If your version is older, update it with `pip install --upgrade overfit-audit`.
 
 `overfit_audit.adapters.vectorbt` takes a vectorbt portfolio that holds a whole parameter search and gives you the
 table that `audit()` reads. vectorbt is not a dependency of `overfit-audit` and is never imported by it.

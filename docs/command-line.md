@@ -122,7 +122,7 @@ and 2 when nothing was audited. A reader such as `head` that closes the output p
 
 ## Pass or fail for scripts and CI
 
-> `--strict` needs a version after 0.6.0. Older ones stop with `unrecognized arguments: --strict`.
+> `--strict` is new in 0.7.0. Older versions stop with `unrecognized arguments: --strict`.
 
 With `--strict` the last line, on standard error, is the result, and the exit code follows it:
 

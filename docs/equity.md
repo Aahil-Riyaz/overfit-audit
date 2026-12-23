@@ -1,7 +1,6 @@
 # From equity curves to an audit
 
-> New since 0.6.0 and not in a release yet. Until then install it from GitHub:
-> `pip install "git+https://github.com/javadzareei/overfit-audit"`
+> New in 0.7.0. If your version is older, update it with `pip install --upgrade overfit-audit`.
 
 Every backtesting tool can give you the account value over time. `returns_from_equity()` turns one such curve per
 variant into the table of returns that `audit()` reads, and refuses curves that would give a wrong answer without

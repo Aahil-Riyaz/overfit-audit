@@ -104,7 +104,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
-      - run: pip install overfit-audit   # --strict needs a version after 0.6.0
+      - run: pip install "overfit-audit>=0.7.0"   # the first version with --strict
       - run: python my_backtest.py --out trials.csv   # yours: one column for every variant you tried
       - run: overfit-audit audit trials.csv --strict --markdown >> "$GITHUB_STEP_SUMMARY"
 ```
