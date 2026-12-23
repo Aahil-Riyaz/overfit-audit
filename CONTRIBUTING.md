@@ -44,6 +44,23 @@ Tests must be deterministic, require no network access, and keep the full
 suite fast (under 60 seconds on a single CPU). Mark longer Monte Carlo checks
 with `@pytest.mark.slow`.
 
+### Documentation site
+
+The pages in `docs/` also build into a documentation site. To see a change to
+them the way the site shows it:
+
+```bash
+pip install -r .github/requirements-docs.txt
+PYTHONPATH=tools zensical build --clean --strict
+python tools/check_docs_site.py
+```
+
+The site is written to `site/` (not committed); open `site/index.html`, or run
+`PYTHONPATH=tools zensical serve` for a preview that reloads. Write the pages
+for GitHub as before: `$x$`, `` $`x`$ `` and fenced `math` blocks all render as
+formulas on the site too. A new page also needs a line under `nav` in
+`mkdocs.yml`.
+
 ## Pull requests
 
 1. Branch off `main` (never push directly to `main`).
