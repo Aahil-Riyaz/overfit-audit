@@ -128,6 +128,18 @@ def test_signed_count_recovers_independent_trials_in_short_samples(
     assert effective_n(returns, signed=True).n_eff == pytest.approx(n_trials, rel=0.03)
 
 
+@pytest.mark.parametrize(("n_obs", "n_trials", "rho"), [(60, 500, 0.05), (250, 1000, 0.03)])
+def test_signed_count_is_not_below_the_default_for_weakly_related_rules(
+    n_obs: int, n_trials: int, rho: float
+) -> None:
+    # The pairs with a negative sample correlation balance the bias correction of the others.
+    rng = np.random.default_rng(17)
+    returns = np.sqrt(rho) * rng.normal(size=(n_obs, 1)) + np.sqrt(1 - rho) * rng.normal(
+        size=(n_obs, n_trials)
+    )
+    assert effective_n(returns, signed=True).n_eff == effective_n(returns).n_eff
+
+
 def test_signed_count_gives_the_expected_best_of_long_and_short_rules() -> None:
     # Five independent rules without skill, each tried long and short: the best is max(abs(z)).
     rng = np.random.default_rng(15)

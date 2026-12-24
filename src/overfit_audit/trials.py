@@ -160,9 +160,11 @@ def effective_n(
     a search they are two chances, since one of them gains whenever the other
     loses. With ``signed=True`` pairs with a correlation of zero or less add
     nothing to ``sum(lambda**2) = sum(R**2)``. The bias correction still
-    removes the noise on average, because half of the independent pairs drop
-    out and the adjusted squares of the other half average zero. Without
-    negative correlations both counts estimate the same number.
+    removes the noise of independent pairs on average, because half of them
+    drop out and the adjusted squares of the other half average zero. For
+    slightly positive correlations the pairs that drop out are the ones that
+    would balance the sum, so the full sum is used when it is the smaller one.
+    The signed count is therefore never below the default.
 
     Use the raw trial count by default for deflation and treat this estimated
     count as a secondary diagnostic.
@@ -211,9 +213,12 @@ def effective_n(
         if bias_correction and n_obs > 2:
             squared = ((n_obs - 1) * squared - 1.0) / (n_obs - 2)
             np.fill_diagonal(squared, 1.0)
+        total = float(np.sum(squared))
         if signed:
-            squared[correlation <= 0.0] = 0.0
-        n_eff = n_trials**2 / max(float(np.sum(squared)), float(n_trials))
+            # Without the negative pairs the true sum can only be smaller; the corrected one
+            # can be larger by noise when most correlations are slightly positive.
+            total = min(total, float(np.sum(squared[correlation > 0.0])))
+        n_eff = n_trials**2 / max(total, float(n_trials))
         return EffectiveTrials(float(np.clip(n_eff, 1.0, n_trials)), n_trials, method, None)
 
     distances = squareform(np.sqrt((1.0 - correlation) / 2.0), checks=False)

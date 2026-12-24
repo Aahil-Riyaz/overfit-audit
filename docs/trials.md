@@ -75,8 +75,9 @@ correlations are squared: a rule and its mirror image are one trial. For the
 deflated Sharpe ratio that is too few. The best of a rule and its mirror image is
 positive whenever either of them is, so the short version is a second chance.
 With `signed=True` only positive correlation makes trials redundant: the sum in
-the denominator leaves out every pair with $`R_{ij} \leq 0`$. The cluster method
-always uses signed correlations.
+the denominator leaves out every pair with $`R_{ij} \leq 0`$, unless that makes the
+corrected sum larger, which only noise can do. The signed count is therefore never
+below the default. The cluster method always uses signed correlations.
 
 The table compares the two counts with the truth for a search of 10 trials
 without skill. "Expected best" is the average best Sharpe ratio, in units of the
