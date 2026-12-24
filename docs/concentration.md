@@ -1,7 +1,6 @@
 # Profit concentration
 
-> Newer than release 0.7.0. Until the next release, install it with
-> `pip install git+https://github.com/javadzareei/overfit-audit`.
+> New in 0.8.0. If your version is older, update it with `pip install --upgrade overfit-audit`.
 
 How many of its best periods can a strategy lose before the profit is gone? A backtest that earns everything in five
 days can have a good Sharpe ratio, but the result depends on being in the market on exactly those days.

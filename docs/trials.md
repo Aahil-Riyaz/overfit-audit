@@ -18,7 +18,7 @@ returns if you want Sharpe ratios relative to a risk-free rate or benchmark.
 
 ## Effective number of trials
 
-`effective_n(returns, method="eigen", threshold=0.5)` estimates how many
+`effective_n(returns, method="eigen", threshold=0.5, signed=False)` estimates how many
 independent trials are represented by the observed columns. It returns an
 `EffectiveTrials` object with the effective count, observed count, method, and
 cluster labels when applicable. Its `to_dict()` method produces a JSON-safe
@@ -64,12 +64,37 @@ trial count makes the deflated Sharpe ratio (DSR) more optimistic, so use the
 raw trial count by default for deflation and treat `effective_n` as a
 secondary diagnostic.
 
+Short histories can produce noisy correlations and make the estimates sensitive
+to the sample and, for clusters, to the chosen threshold. Record every trial in
+the total search size, including variants whose returns were discarded.
+
+### Long and short versions of the same rule
+
 The eigen method counts strong negative correlation as dependence because
-correlations are squared. The cluster method uses signed correlations, so
-oppositely moving trials can fall in different clusters. Short histories can
-produce noisy correlations and make the estimates sensitive to the sample and,
-for clusters, to the chosen threshold. Record every trial in the total search
-size, including variants whose returns were discarded.
+correlations are squared: a rule and its mirror image are one trial. For the
+deflated Sharpe ratio that is too few. The best of a rule and its mirror image is
+positive whenever either of them is, so the short version is a second chance.
+With `signed=True` only positive correlation makes trials redundant: the sum in
+the denominator leaves out every pair with $`R_{ij} \leq 0`$, unless that makes the
+corrected sum larger, which only noise can do. The signed count is therefore never
+below the default. The cluster method always uses signed correlations.
+
+The table compares the two counts with the truth for a search of 10 trials
+without skill. "Expected best" is the average best Sharpe ratio, in units of the
+standard deviation of one trial's Sharpe ratio (400,000 draws); behind each count
+is the value that the deflated Sharpe ratio would expect from it.
+
+| Search of 10 trials | Expected best | Default | `signed=True` |
+|---|---|---|---|
+| 10 independent rules | 1.54 | 10 → 1.54 | 10 → 1.54 |
+| 5 independent rules, long and short | 1.57 | 5 → 1.16 | 10 → 1.54 |
+| 5 rules with correlation 0.5, long and short | 1.46 | 2.5 → 0.72 | 5 → 1.16 |
+| 5 rules with correlation 0.9, long and short | 1.14 | 1.2 → 0.15 | 2.4 → 0.68 |
+| 1 rule, long and short (2 trials) | 0.80 | 1 → 0 | 2 → 0.56 |
+
+Use `signed=True` (new in 0.8.0) when the search holds long and short versions. Both counts
+stay below the truth for related rules, so neither replaces the raw trial count.
+The report of `audit()` uses the default for its secondary, effective-N line.
 
 ## Adjust a family of trial p-values
 

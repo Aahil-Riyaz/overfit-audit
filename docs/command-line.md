@@ -109,6 +109,7 @@ The text then shows each check with the usual bar and explains it. The bars are 
 | `--drop-flat` | Leave out columns that never change, such as variants that never traded |
 | `--periods-per-year P` | Also show Sharpe ratios per year: 252 for trading days, 365 for crypto days, 12 for months |
 | `--n-boot N`, `--pbo-blocks N`, `--seed N` | As in [`audit()`](report.md) |
+| `--studentize resample` | Makes SPA and StepM more careful in short histories, at about twice their run time; as `studentize` in [`audit()`](report.md) |
 | `--markdown` | The table with all numbers |
 | `--json` | Every result, the same as `AuditReport.to_dict()` |
 | `--strict` | End with PASS or FAIL and exit code 0 or 1, see [the next section](#pass-or-fail-for-scripts-and-ci) |
@@ -169,6 +170,8 @@ Nothing without saying so. It accepts these differences and names them above the
 newest date, percent signs, one empty first row (as `pct_change()` leaves it) and account values with
 `--values equity`. It also reads files with semicolons or tabs, and decimal commas in them. It refuses gaps, text,
 repeated dates, rows out of order, a missing first line and columns that never change, and says what to fix.
+For a text error in a strategy column, the message shows the first value that cannot be read as a number,
+if there is one.
 
 A date such as `03/04/2024` can mean two days. The command takes the reading that puts your rows in order. Dates
 that start with the year, such as `2024-04-03`, have only one reading.
