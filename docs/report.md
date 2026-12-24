@@ -69,6 +69,10 @@ For the selected trial $s$ with per-period returns $r_{1,s}, \dots, r_{T,s}$:
    tried, so after a search read it as a description and not as a proof; see
    [sharpe.md](sharpe.md#comparing-two-strategies). For a constant benchmark or
    fewer than 5 periods it is `None`, and a note says why.
+8. **Profit concentration**: how many of its best periods hold the whole profit of
+   the selected trial, next to the number for normally distributed returns, as
+   `profit_concentration`. It is a description and not a test; see
+   [concentration.md](concentration.md).
 
 ## Output formats
 
@@ -78,7 +82,7 @@ For the selected trial $s$ with per-period returns $r_{1,s}, \dots, r_{T,s}$:
   papers: the result in one line, each check with its usual bar, what it means and
   what it cannot tell. [command-line.md](command-line.md#4-read-the-answer) lists the rules behind the first line.
   PBO, SPA and StepM are left out when `n_trials` exceeds the supplied columns.
-  The comparison with the benchmark's Sharpe ratio is not in this text.
+  The comparison with the benchmark's Sharpe ratio and the profit concentration are not in this text.
 - `AuditReport.to_dict()` returns a JSON-safe dictionary containing all summary
   numbers, sub-results, and notes.
 
