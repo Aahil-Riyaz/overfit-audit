@@ -7,6 +7,10 @@
 
 **You tried 200 strategies and kept the best one. How much of its Sharpe ratio is luck?**
 
+![Terminal recording: overfit-audit makes 40 skill-less trading rules, audits the best one and answers RESULT: this could be luck](https://raw.githubusercontent.com/javadzareei/overfit-audit/main/docs/demo/quickstart.gif)
+
+<sub>A real run of the offline quick start on the repository's synthetic example data. To redraw it after a change, run `vhs docs/demo/quickstart.tape` from the repository root ([VHS](https://github.com/charmbracelet/vhs)).</sub>
+
 `overfit-audit` answers that with the standard statistics from the backtest-overfitting literature
 (deflated Sharpe ratio, probability of backtest overfitting, White's Reality Check, Hansen's SPA,
 Romano-Wolf StepM), plus checks for look-ahead leaks and purged walk-forward splits. It needs only
@@ -85,6 +89,7 @@ common validation bugs:
 | `pbo` | How often does the in-sample winner underperform out of sample? | Combinatorially symmetric cross-validation (CSCV), PBO, rank logits, degradation fit | [docs/pbo.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/pbo.md) |
 | `bootstrap` | Does any trial beat a benchmark after accounting for data snooping and serial correlation? | Politis-White optimal block length, White's Reality Check, Hansen's SPA, Romano-Wolf StepM | [docs/bootstrap.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/bootstrap.md) |
 | `costs` | How much may trading cost before nothing is left? | `break_even_cost` for the mean return and for a Sharpe ratio, from returns before costs and turnover | [docs/costs.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/costs.md) |
+| `concentration` | Does the whole profit rest on a few good periods? | `profit_concentration` counts the best periods that hold the profit, next to the count for normal returns | [docs/concentration.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/concentration.md) |
 | `splits` | How do I split time series without label leakage? | Rolling/anchored purged `WalkForward`, `CombinatorialPurgedKFold` with embargo and backtest paths; both usable as `cv` in scikit-learn grid search | [docs/splits.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/splits.md) |
 | `lookahead` | Does a signal function peek into the future or depend on history length? Does the edge survive a trade one bar late? | Truncation check, future perturbation check, warm-up sensitivity check, scan of late positions | [docs/lookahead.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/lookahead.md) |
 | `nulls` | How often does my whole research pipeline claim a discovery on no-skill data, or do my trade entries beat random timing? | GBM, Student-t GARCH(1,1), demeaned stationary block bootstrap, Clopper-Pearson false-positive rate, same-shape random-trade null (`random_trade_null`) | [docs/nulls.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/nulls.md) |
@@ -274,6 +279,13 @@ Try the [offline Freqtrade example](https://github.com/javadzareei/overfit-audit
   present; `p_lower` and `p_upper` bound it.
 - **StepM survivors**: Trials that remain significant at familywise error rate
   `alpha` (default 0.05) under Romano-Wolf stepwise multiple testing.
+- **How often luck passes**: In 240,000 simulated searches without any skill, luck
+  passed the DSR, SPA and PBO bars together in fewer than 8 of 100 searches in each of
+  the six kinds of market we tried, and in fewer than 5 of 100 in five of them. The hard
+  case is one idea in several similar variants with autocorrelated returns. A small SPA
+  p-value or a StepM survivor alone is weak evidence with a short history or
+  autocorrelated returns. All rates:
+  [docs/false-alarms.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/false-alarms.md).
 - **Look-ahead & null calibration**: Passing statistical tests does not catch
   look-ahead leakage. Run `lookahead.check_truncation`,
   `check_future_perturbation`, and `check_warmup` on your signal code, and use

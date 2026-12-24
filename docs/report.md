@@ -69,6 +69,10 @@ For the selected trial $s$ with per-period returns $r_{1,s}, \dots, r_{T,s}$:
    tried, so after a search read it as a description and not as a proof; see
    [sharpe.md](sharpe.md#comparing-two-strategies). For a constant benchmark or
    fewer than 5 periods it is `None`, and a note says why.
+8. **Profit concentration**: how many of its best periods hold the whole profit of
+   the selected trial, next to the number for normally distributed returns on as
+   many active periods, as `profit_concentration`. It is a description and not a
+   test; see [concentration.md](concentration.md).
 
 ## Output formats
 
@@ -78,7 +82,7 @@ For the selected trial $s$ with per-period returns $r_{1,s}, \dots, r_{T,s}$:
   papers: the result in one line, each check with its usual bar, what it means and
   what it cannot tell. [command-line.md](command-line.md#4-read-the-answer) lists the rules behind the first line.
   PBO, SPA and StepM are left out when `n_trials` exceeds the supplied columns.
-  The comparison with the benchmark's Sharpe ratio is not in this text.
+  The comparison with the benchmark's Sharpe ratio and the profit concentration are not in this text.
 - `AuditReport.to_dict()` returns a JSON-safe dictionary containing all summary
   numbers, sub-results, and notes.
 
@@ -134,12 +138,16 @@ same result.
   Treat the effective-N DSR as a secondary diagnostic, never as the main
   pass/fail gate.
 - **Short samples**: Reality Check, SPA and StepM are asymptotic and reject
-  a true null far more often than 5% when `T` is small (about 10% for Reality
-  Check and 20% for consistent SPA at `T = 10`; see `docs/bootstrap.md`). When
+  a true null more often than 5% when `T` is small, SPA and StepM much more
+  often: in 22 of 100 searches with 50 independent trials and 30 periods.
+  [False alarms](false-alarms.md) has the measured rates. When
   `T < SMALL_SAMPLE_T` (the module constant `overfit_audit.report.SMALL_SAMPLE_T`,
   30), `audit()` adds a sentence to the notes saying these p-values are
   unreliable and sets `small_sample_warning` (also in `to_dict()`). It does not
-  refuse the input or change any p-value.
+  refuse the input or change any p-value. From 30 periods on, luck passed the
+  DSR, SPA and PBO together in fewer than 8 of 100 searches in every case we
+  measured. The highest rates came from similar trials with autocorrelated
+  returns.
 - **Units**: Sharpe ratios are per period. Supply excess returns if a nonzero
   risk-free rate matters for Sharpe, PSR, and DSR.
 
