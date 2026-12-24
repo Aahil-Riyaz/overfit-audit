@@ -15,8 +15,9 @@ in 0.7.0. Two things can matter when you upgrade:
 
 - `load_hyperopt` now warns when a Freqtrade result file has a version it was not written for. Code that turns warnings
   into errors stops there.
-- Two outputs grow: `to_dict()` and `--json` have the new key `profit_concentration`, and the reports of `audit()` have
-  one more line.
+- Two outputs grow: `to_dict()` and `--json` have the new key `profit_concentration`, and for a trial with a profit
+  `notes` has one more sentence. The Markdown report also has one more row. The text of `explain()` and of the command
+  line stays the same.
 
 ### Added
 
