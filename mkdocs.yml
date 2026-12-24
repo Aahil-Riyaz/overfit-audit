@@ -33,6 +33,8 @@ nav:
       - Bootstrap tests: bootstrap.md
       - Trading costs: costs.md
       - Null models: nulls.md
+      - Profit concentration: concentration.md
+      - How often luck passes: false-alarms.md
   - Data and leakage:
       - Purged splits: splits.md
       - Look-ahead checks: lookahead.md

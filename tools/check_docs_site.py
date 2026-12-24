@@ -1,8 +1,9 @@
 """Check the built documentation site in site/ (run after `zensical build`).
 
-Fails when the home page is missing, when a Markdown file in docs/ has no page,
-when GitHub's inline math $`...`$ was left unrendered, or when a relative link
-or asset points to a file that the build did not produce. `zensical build
+Fails when the home page is missing, when a Markdown file in docs/ has no page
+or no place in the sidebar (nav in mkdocs.yml), when GitHub's inline math
+$`...`$ was left unrendered, or when a relative link or asset points to a file
+that the build did not produce. `zensical build
 --strict` already checks links between Markdown pages and their anchors; this
 also covers links to anything else, such as files outside docs/.
 
@@ -49,18 +50,32 @@ def _base_path(config: Path) -> str:
     return "/"
 
 
+def _nav_pages(config: Path) -> set[str] | None:
+    """The Markdown files that the nav of mkdocs.yml lists, or None without one."""
+    if not config.is_file():
+        return None
+    text = config.read_text(encoding="utf-8")
+    nav = re.search(r"^nav:\n((?:[ \t]+.*\n|\n)*)", text, re.M)
+    if nav is None:
+        return None
+    return set(re.findall(r":\s*(\S+\.md)\s*$", nav.group(1), re.M))
+
+
 def check(site: Path, docs: Path, base: str = "/") -> list[str]:
     problems: list[str] = []
     site = site.resolve()
     if not (site / "index.html").is_file():
         return [f"{site}/index.html is missing: the site has no home page"]
 
+    in_nav = _nav_pages(Path("mkdocs.yml"))
     for markdown in sorted(docs.rglob("*.md")):
         name = markdown.relative_to(docs).as_posix()
         if any(name.startswith(prefix) for prefix in EXCLUDED):
             continue
         if not _page_for(markdown, docs, site).is_file():
             problems.append(f"no page was built for docs/{name}")
+        if in_nav is not None and name not in in_nav:
+            problems.append(f"docs/{name} is not under nav in mkdocs.yml, so the sidebar misses it")
 
     for page in sorted(site.rglob("*.html")):
         html = page.read_text(encoding="utf-8")

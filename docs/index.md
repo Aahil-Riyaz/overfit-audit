@@ -32,6 +32,8 @@ quick start.
 | [Bootstrap tests](bootstrap.md) | Does any trial beat a benchmark after accounting for data snooping and serial correlation? |
 | [Trading costs](costs.md) | How much may trading cost before nothing is left? |
 | [Null models](nulls.md) | How often does the whole research pipeline claim a discovery on no-skill data? |
+| [Profit concentration](concentration.md) | How much of the profit rests on the few best periods? |
+| [How often luck passes](false-alarms.md) | How often do the checks call a search without skill a discovery, for short and long histories? |
 
 ## Data and leakage
 

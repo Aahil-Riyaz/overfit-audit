@@ -117,8 +117,8 @@ unless the history holds many blocks of the length you want.
 
 ## Repeat it
 
-[benchmarks/false_alarms.py](../benchmarks/false_alarms.py) runs the study with fixed seeds, and
-[benchmarks/false_alarms.json](../benchmarks/false_alarms.json) holds all rates with their intervals.
+[benchmarks/false_alarms.py](https://github.com/javadzareei/overfit-audit/blob/main/benchmarks/false_alarms.py) runs the study with fixed seeds, and
+[benchmarks/false_alarms.json](https://github.com/javadzareei/overfit-audit/blob/main/benchmarks/false_alarms.json) holds all rates with their intervals.
 
 ```bash
 python benchmarks/false_alarms.py --samples 200            # some minutes on one computer
@@ -126,4 +126,4 @@ python benchmarks/false_alarms.py --samples 200 --blocks   # the comparison of b
 ```
 
 All 4,000 samples took about 12 hours of processor time. Most of them ran on 40 rented machines with
-[benchmarks/false_alarms_modal.py](../benchmarks/false_alarms_modal.py), the last market on ordinary computers.
+[benchmarks/false_alarms_modal.py](https://github.com/javadzareei/overfit-audit/blob/main/benchmarks/false_alarms_modal.py), the last market on ordinary computers.
