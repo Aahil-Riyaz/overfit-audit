@@ -58,6 +58,8 @@ For the selected trial $s$ with per-period returns $r_{1,s}, \dots, r_{T,s}$:
 
    This line is always marked as optimistic when `N` is not much smaller than
    `T`; the plain-language notes are driven by the primary raw-`n_trials` DSR.
+   It also counts a long and a short version of the same rule as one trial; see
+   [trials.md](trials.md#long-and-short-versions-of-the-same-rule).
 5. **Probability of backtest overfitting**: `overfit_audit.pbo.cscv` with
    `n_blocks=pbo_blocks`, or `None` with an explanatory `pbo_note` when
    `T < 4 * pbo_blocks` or `N < 2`.
