@@ -132,7 +132,7 @@ def profit_concentration(returns: Any, *, n_best: int | None = None) -> ProfitCo
     total = math.fsum(values)
     slack = _ROUNDING * math.fsum(np.abs(values))
     left = math.fsum(highest_first[n_best:])
-    active = values[values != 0.0]
+    active = values[np.flatnonzero(values)]
     if total <= slack:
         return ProfitConcentration(
             n_obs, int(active.size), total, n_best, left, None, None, None, None
