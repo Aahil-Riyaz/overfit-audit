@@ -7,6 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-24
+
+You can now see how often luck passes each check, make the SPA and StepM tests much harder to fool in short histories,
+and see how much of a profit rests on a few good periods. No default changed: the same input gives the same numbers as
+in 0.7.0. Two things can matter when you upgrade:
+
+- `load_hyperopt` now warns when a Freqtrade result file has a version it was not written for. Code that turns warnings
+  into errors stops there.
+- Two outputs grow: `to_dict()` and `--json` have the new key `profit_concentration`, and the reports of `audit()` have
+  one more line.
+
+### Added
+
+- `spa(..., studentize="resample")` and `stepm(..., studentize="resample")` bring the false alarm rate much closer to
+  5 % when the history is short or the search is wide: in our simulations at most 10 of 100 searches without skill
+  passed the SPA test, and up to 42 with the default. It takes about twice as long and finds real skill less often in
+  short histories. `audit()` still uses the default. [docs/bootstrap.md](docs/bootstrap.md#studentize-every-resample)
+  says when to use it.
+- [docs/false-alarms.md](docs/false-alarms.md) shows how often each check calls pure luck a discovery, measured in
+  240,000 simulated searches. All bars of `audit()` together let luck pass in fewer than 8 of 100 searches.
+- `profit_concentration()` says how many of the best periods hold a strategy's whole profit, next to the number that
+  normally distributed returns would give, and `audit()` reports it for the selected trial. Guide:
+  [docs/concentration.md](docs/concentration.md).
+- `effective_n(..., signed=True)` counts the long and the short version of a rule as two trials. The default still
+  counts them as one, which is too few for the deflated Sharpe ratio ([#23](https://github.com/javadzareei/overfit-audit/issues/23)).
+- The README shows a recording of the quick start.
+
+### Changed
+
+- `load_hyperopt` warns once when a `.fthypt` file carries a `fthypt_fileversion` other than 2, and reads it anyway.
+- The guides warn against a longer `mean_block` as a stricter test: in short histories it makes SPA and StepM reject
+  more often, not less.
+- The source package on PyPI no longer contains the benchmark scripts and the recording.
+- The release workflow records the network calls of its build and test jobs (Harden-Runner in audit mode).
+
 ## [0.7.0] - 2026-12-23
 
 You can now audit a whole backtesting.py or vectorbt parameter search in two lines, and let a script or CI job stop
@@ -280,7 +315,8 @@ First public release.
 - Module documentation under `docs/`, quick-start example
   `examples/quickstart.py`, `CONTRIBUTING.md`, and `CITATION.cff`.
 
-[Unreleased]: https://github.com/javadzareei/overfit-audit/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/javadzareei/overfit-audit/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/javadzareei/overfit-audit/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/javadzareei/overfit-audit/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/javadzareei/overfit-audit/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/javadzareei/overfit-audit/compare/v0.4.0...v0.5.0
