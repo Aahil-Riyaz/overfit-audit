@@ -52,6 +52,7 @@ from overfit_audit.bootstrap import (
     spa,
     stepm,
 )
+from overfit_audit.concentration import ProfitConcentration, profit_concentration
 from overfit_audit.pbo import PBOResult, cscv
 from overfit_audit.sharpe import (
     DeflatedSharpe,
@@ -189,6 +190,20 @@ def _benchmark_note(comparison: SharpeDifference, n_trials: int) -> str:
     return note
 
 
+def _concentration_note(result: ProfitConcentration) -> str | None:
+    if result.periods_to_zero is None:
+        return None
+    best = "best period" if result.periods_to_zero == 1 else f"best {result.periods_to_zero}"
+    active = (
+        "" if result.n_active == result.n_obs else f" on the {result.n_active} active periods"
+    )
+    return (
+        f"Take away the {best} of {result.n_obs} periods and the selected trial has no profit "
+        f"left; for normally distributed returns with the same mean and standard deviation"
+        f"{active} it takes {result.normal_periods_to_zero}."
+    )
+
+
 def _build_notes(
     *,
     n_obs: int,
@@ -203,6 +218,7 @@ def _build_notes(
     rc_result: RealityCheckResult,
     spa_result: SPAResult,
     stepm_result: StepMResult,
+    concentration_note: str | None,
     benchmark_note: str | None,
     small_sample_warning: str | None,
 ) -> list[str]:
@@ -286,6 +302,9 @@ def _build_notes(
             f"StepM (alpha = {stepm_result.alpha:.2f}) identified no trials beating the benchmark."
         )
 
+    if concentration_note is not None:
+        notes.append(concentration_note)
+
     if benchmark_note is not None:
         notes.append(benchmark_note)
 
@@ -345,6 +364,10 @@ class AuditReport:
         :func:`overfit_audit.sharpe.sharpe_difference`. ``None`` when the benchmark
         is a single number, or when the test is not possible; ``notes`` then says
         why. It does not correct for the search.
+    profit_concentration : ProfitConcentration or None
+        How many of the best periods of ``selected`` hold its whole profit, from
+        :func:`overfit_audit.concentration.profit_concentration`. It describes the
+        returns and is not a test. Always set by :func:`audit`.
     """
 
     selected: Hashable
@@ -365,6 +388,7 @@ class AuditReport:
     notes: list[str]
     small_sample_warning: str | None = None
     sharpe_vs_benchmark: SharpeDifference | None = None
+    profit_concentration: ProfitConcentration | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize the full audit report to a JSON-safe dictionary.
@@ -394,6 +418,11 @@ class AuditReport:
             "small_sample_warning": self.small_sample_warning,
             "sharpe_vs_benchmark": (
                 self.sharpe_vs_benchmark.to_dict() if self.sharpe_vs_benchmark is not None else None
+            ),
+            "profit_concentration": (
+                self.profit_concentration.to_dict()
+                if self.profit_concentration is not None
+                else None
             ),
         }
 
@@ -486,6 +515,19 @@ class AuditReport:
             ),
             ("StepM survivors", stepm_val, stepm_detail),
         ]
+        profit = self.profit_concentration
+        if profit is not None:
+            if profit.periods_to_zero is None:
+                profit_val, profit_detail = "none", "The returns do not add up to a profit"
+            else:
+                profit_val = f"{profit.periods_to_zero} of {profit.n_obs}"
+                profit_detail = (
+                    f"Normal returns with the same mean and sd on {profit.n_active} active "
+                    f"periods: {profit.normal_periods_to_zero}; "
+                    f"without the best {profit.n_best} the total return is "
+                    f"{profit.total_without_best:.4f} instead of {profit.total:.4f}"
+                )
+            rows.append(("Best periods holding the whole profit", profit_val, profit_detail))
         if self.sharpe_vs_benchmark is not None:
             rows.append(
                 (
@@ -732,6 +774,7 @@ def audit(
         else:
             benchmark_note = _benchmark_note(benchmark_result, total_trials)
 
+    concentration_result = profit_concentration(selected_returns)
     small_sample_warning = _small_sample_warning(n_obs)
     notes = _build_notes(
         n_obs=n_obs,
@@ -746,6 +789,7 @@ def audit(
         rc_result=rc_result,
         spa_result=spa_result,
         stepm_result=stepm_result,
+        concentration_note=_concentration_note(concentration_result),
         benchmark_note=benchmark_note,
         small_sample_warning=small_sample_warning,
     )
@@ -769,4 +813,5 @@ def audit(
         notes=notes,
         small_sample_warning=small_sample_warning,
         sharpe_vs_benchmark=benchmark_result,
+        profit_concentration=concentration_result,
     )

@@ -3,6 +3,7 @@
 from overfit_audit import (
     adapters,
     bootstrap,
+    concentration,
     costs,
     lookahead,
     nulls,
@@ -20,6 +21,7 @@ __all__ = [
     "pbo",
     "bootstrap",
     "costs",
+    "concentration",
     "splits",
     "lookahead",
     "nulls",
