@@ -194,10 +194,13 @@ def _concentration_note(result: ProfitConcentration) -> str | None:
     if result.periods_to_zero is None:
         return None
     best = "best period" if result.periods_to_zero == 1 else f"best {result.periods_to_zero}"
+    active = (
+        "" if result.n_active == result.n_obs else f" on the {result.n_active} active periods"
+    )
     return (
         f"Take away the {best} of {result.n_obs} periods and the selected trial has no profit "
-        f"left; for normally distributed returns with the same mean and standard deviation it "
-        f"takes {result.normal_periods_to_zero}."
+        f"left; for normally distributed returns with the same mean and standard deviation"
+        f"{active} it takes {result.normal_periods_to_zero}."
     )
 
 
@@ -519,7 +522,8 @@ class AuditReport:
             else:
                 profit_val = f"{profit.periods_to_zero} of {profit.n_obs}"
                 profit_detail = (
-                    f"Normal returns with the same mean and sd: {profit.normal_periods_to_zero}; "
+                    f"Normal returns with the same mean and sd on {profit.n_active} active "
+                    f"periods: {profit.normal_periods_to_zero}; "
                     f"without the best {profit.n_best} the total return is "
                     f"{profit.total_without_best:.4f} instead of {profit.total:.4f}"
                 )

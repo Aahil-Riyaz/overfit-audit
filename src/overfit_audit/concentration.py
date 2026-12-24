@@ -2,7 +2,7 @@
 
 The best days always hold a large part of a profit, also when nothing is wrong. The
 functions here therefore put each number next to the one of normally distributed
-returns with the same length, mean and standard deviation.
+returns with the same mean and standard deviation on the same number of active periods.
 """
 
 from __future__ import annotations
@@ -26,16 +26,18 @@ _ROUNDING = 1e-12
 class ProfitConcentration:
     """Result of :func:`profit_concentration`.
 
-    ``total`` is the sum of the ``n_obs`` returns and ``total_without_best`` the sum
-    without the ``n_best`` highest ones. ``best_share`` is the part of the total that
-    those hold; above 1 means that the other periods lost money together.
-    ``periods_to_zero`` is the smallest number of best periods without which nothing is
-    left of the profit. The two ``normal_`` fields hold the same numbers for normally
-    distributed returns with the same length, mean and standard deviation. These four
-    are ``None`` when the returns do not add up to a profit.
+    ``n_active`` of the ``n_obs`` returns are not 0. ``total`` is the sum of all returns
+    and ``total_without_best`` the sum without the ``n_best`` highest ones.
+    ``best_share`` is the part of the total that those hold; above 1 means that the other
+    periods lost money together. ``periods_to_zero`` is the smallest number of best periods
+    without which nothing is left of the profit. The two ``normal_`` fields hold the same
+    numbers for a series whose active returns are normally distributed, with the same mean
+    and standard deviation. These four are ``None`` when the returns do not add up to a
+    profit.
     """
 
     n_obs: int
+    n_active: int
     total: float
     n_best: int
     total_without_best: float
@@ -49,11 +51,14 @@ class ProfitConcentration:
         return asdict(self)
 
 
-def _normal_returns(mean: float, sd: float, n_obs: int) -> NDArray[np.float64]:
-    """Normal scores, highest first, with exactly this mean and standard deviation."""
-    ranks = np.arange(n_obs, 0, -1, dtype=np.float64)
-    scores = stats.norm.ppf((ranks - 0.375) / (n_obs + 0.25))
-    return np.asarray(mean + sd * scores / scores.std(ddof=1), dtype=np.float64)
+def _normal_returns(active: NDArray[np.float64], n_obs: int) -> NDArray[np.float64]:
+    """``n_obs`` returns, highest first: normal scores like ``active``, and zeros."""
+    n_active = active.size
+    ranks = np.arange(1, n_active + 1, dtype=np.float64)
+    scores = stats.norm.ppf((ranks - 0.375) / (n_active + 0.25))
+    scale = active.std(ddof=1) / scores.std(ddof=1) if n_active > 1 else 0.0
+    normal = active.mean() + scale * scores
+    return np.sort(np.concatenate([normal, np.zeros(n_obs - n_active)]))[::-1]
 
 
 def _periods_to_zero(highest_first: NDArray[np.float64], total: float, slack: float) -> int:
@@ -90,10 +95,14 @@ def profit_concentration(returns: Any, *, n_best: int | None = None) -> ProfitCo
     The profit is the sum of the returns, as in the mean and the Sharpe ratio, and not
     the growth of an account that reinvests everything.
 
+    A period with a return of exactly 0 counts as one without a position. The comparison
+    has as many of them as ``returns``: a strategy that trades one day in ten makes its
+    profit on fewer days than one that always has a position, also when nothing is wrong.
+
     The normal returns for the comparison are not random. They are the normal scores
-    ``Phi^-1((i - 3/8) / (n + 1/4))`` for ``i = 1, ..., n`` (Blom, 1958), scaled to the
-    mean and standard deviation of ``returns``. How often real normal returns differ
-    from them is shown in ``docs/concentration.md``.
+    ``Phi^-1((i - 3/8) / (n + 1/4))`` for ``i = 1, ..., n`` (Blom, 1958), with ``n`` the
+    number of returns other than 0, scaled to the mean and standard deviation of those.
+    How often real normal returns differ from them is shown in ``docs/concentration.md``.
 
     A small ``periods_to_zero`` is not an error by itself. Trend following, for
     example, earns its money in few periods by design. It says that the result
@@ -123,12 +132,16 @@ def profit_concentration(returns: Any, *, n_best: int | None = None) -> ProfitCo
     total = math.fsum(values)
     slack = _ROUNDING * math.fsum(np.abs(values))
     left = math.fsum(highest_first[n_best:])
+    active = values[values != 0.0]
     if total <= slack:
-        return ProfitConcentration(n_obs, total, n_best, left, None, None, None, None)
+        return ProfitConcentration(
+            n_obs, int(active.size), total, n_best, left, None, None, None, None
+        )
 
-    normal = _normal_returns(total / n_obs, float(values.std(ddof=1)), n_obs)
+    normal = _normal_returns(active, n_obs)
     return ProfitConcentration(
         n_obs=n_obs,
+        n_active=int(active.size),
         total=total,
         n_best=n_best,
         total_without_best=left,

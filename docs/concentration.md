@@ -36,10 +36,11 @@ print(f"Sum of the returns: {result.total:.2f}, without the best {result.n_best}
 | Field | Meaning |
 |---|---|
 | `n_obs`, `total` | Number of returns and their sum |
+| `n_active` | How many of the returns are not 0. The others count as periods without a position |
 | `n_best`, `total_without_best` | How many of the best returns were taken out, and the sum of the others |
 | `best_share` | The part of `total` that the best `n_best` hold. Above 1, the other periods lost money together |
 | `periods_to_zero` | The smallest number of best periods without which nothing is left of the profit |
-| `normal_best_share`, `normal_periods_to_zero` | The same two numbers for normally distributed returns with the same length, mean and standard deviation |
+| `normal_best_share`, `normal_periods_to_zero` | The same two numbers when the active returns are normally distributed, with the same mean and standard deviation |
 
 The last three rows are `None` when the returns do not add up to a profit.
 
@@ -64,6 +65,11 @@ is nothing special. A number far below it, such as 5 instead of 19 in the exampl
 one by one: is the price right, could the order have been filled, and would the strategy have been in the market without
 a rule that was found afterwards?
 
+A strategy that is often out of the market makes its profit on fewer days, also when nothing is wrong. The comparison
+therefore leaves out every period with a return of exactly 0. With normal returns on 100 of 1000 days and the same Sharpe
+ratio of 1 a year, both numbers are 11 and not 27. If your backtest books interest on days without a position, take the
+interest off first.
+
 ## Limits
 
 - It describes the returns and is not a test. It has no p-value and does not correct for a search.
@@ -74,8 +80,8 @@ a rule that was found afterwards?
 - It counts periods and not events: a move that takes a week is five daily returns.
 
 The comparison uses no random numbers. It takes the normal scores of Blom (1958), $\Phi^{-1}((i - 3/8)/(n + 1/4))$ for
-$i = 1, \dots, n$, scaled to the mean and standard deviation of the returns. Lopez de Prado (2018, chapter 14) measures
-the concentration of returns with a Herfindahl index instead.
+$i = 1, \dots, n$, with $n$ the number of returns other than 0, scaled to the mean and standard deviation of those.
+Lopez de Prado (2018, chapter 14) measures the concentration of returns with a Herfindahl index instead.
 
 ## References
 

@@ -35,7 +35,7 @@ def test_hand_computed_case() -> None:
     assert result.total == pytest.approx(0.05)
     assert result.total_without_best == pytest.approx(0.01)
     assert result.best_share == pytest.approx(0.8)
-    assert (result.n_obs, result.n_best, result.periods_to_zero) == (5, 1, 2)
+    assert (result.n_obs, result.n_active, result.n_best, result.periods_to_zero) == (5, 5, 1, 2)
     # Together the best two earn more than the whole profit.
     assert profit_concentration([0.01, 0.04, -0.02, 0.03, -0.01], n_best=2).best_share == (
         pytest.approx(1.4)
@@ -49,7 +49,7 @@ def test_counts_match_taking_the_best_away_one_by_one(seed: int) -> None:
     returns += 0.0005 * (1 + seed % 4) - returns.mean()
     result = profit_concentration(returns)
     assert result.periods_to_zero == _count_by_removal(returns)
-    normal = _normal_returns(returns.mean(), returns.std(ddof=1), returns.size)
+    normal = _normal_returns(returns, returns.size)
     assert result.normal_periods_to_zero == _count_by_removal(normal)
 
     best = np.sort(returns)[-result.n_best :]
@@ -63,16 +63,52 @@ def test_default_is_one_percent_rounded_up() -> None:
 
 
 def test_normal_scores() -> None:
-    scores = _normal_returns(0.002, 0.01, 200)
-    assert scores.mean() == pytest.approx(0.002, rel=1e-9)
-    assert scores.std(ddof=1) == pytest.approx(0.01, rel=1e-9)
+    returns = np.random.default_rng(5).exponential(0.01, 200) - 0.008
+    scores = _normal_returns(returns, 200)
+    assert scores.mean() == pytest.approx(returns.mean(), rel=1e-9)
+    assert scores.std(ddof=1) == pytest.approx(returns.std(ddof=1), rel=1e-9)
     assert np.all(np.diff(scores) < 0)
     # The average of the sorted values of real normal samples, scaled in the same way.
     sample = np.random.default_rng(0).standard_normal((20_000, 200))
     sample -= sample.mean(axis=1, keepdims=True)
     sample /= sample.std(axis=1, ddof=1, keepdims=True)
     average = np.sort(sample, axis=1)[:, ::-1].mean(axis=0)
-    np.testing.assert_allclose((scores - 0.002) / 0.01, average, atol=0.02)
+    standard = (scores - returns.mean()) / returns.std(ddof=1)
+    np.testing.assert_allclose(standard, average, atol=0.02)
+
+
+def test_periods_without_a_position_do_not_look_like_concentration() -> None:
+    # Normal returns on every tenth day, with a yearly Sharpe ratio of 1 over all 1000 days.
+    rng = np.random.default_rng(6)
+    counts = []
+    for _ in range(200):
+        active = rng.standard_normal(100)
+        active = (active - active.mean()) / active.std(ddof=1) + 0.2
+        result = profit_concentration(rng.permutation(np.concatenate([active, np.zeros(900)])))
+        assert (result.n_active, result.normal_periods_to_zero) == (100, 11)
+        counts.append(result.periods_to_zero)
+    assert np.median(counts) == pytest.approx(11, abs=1)
+
+    # More periods without a position change neither count, and the shares follow n_best.
+    short = profit_concentration(active, n_best=5)
+    long = profit_concentration(np.concatenate([active, np.zeros(900)]), n_best=5)
+    assert (long.periods_to_zero, long.normal_periods_to_zero) == (
+        short.periods_to_zero,
+        short.normal_periods_to_zero,
+    )
+    assert long.normal_best_share == pytest.approx(short.normal_best_share)
+    # The best 200 periods hold all winners, zeros and no loser.
+    most = profit_concentration(np.concatenate([active, np.zeros(900)]), n_best=200)
+    assert most.best_share == pytest.approx(active[active > 0].sum() / active.sum())
+
+
+def test_very_few_active_periods() -> None:
+    one = profit_concentration([0.0, 0.0, 0.02, 0.0])
+    assert (one.n_active, one.periods_to_zero, one.normal_periods_to_zero) == (1, 1, 1)
+    assert one.best_share == one.normal_best_share == pytest.approx(1.0)
+    two = profit_concentration([0.0, -0.01, 0.0, 0.02])
+    assert (two.n_active, two.periods_to_zero, two.normal_periods_to_zero) == (2, 1, 1)
+    assert two.best_share == two.normal_best_share == pytest.approx(2.0)
 
 
 def test_normal_returns_are_close_to_the_comparison_and_fat_tails_are_below_it() -> None:
@@ -144,7 +180,12 @@ def test_audit_shows_the_selected_trial() -> None:
     assert "| Best periods holding the whole profit | 2 of 200 |" in report.to_markdown()
     note = next(note for note in report.notes if note.startswith("Take away"))
     assert "the best 2 of 200 periods and the selected trial has no profit left" in note
-    assert note.endswith(f"it takes {expected.normal_periods_to_zero}.")
+    assert note.endswith(f"standard deviation it takes {expected.normal_periods_to_zero}.")
+    assert "active periods" not in note
+
+    trials.loc[3::4, "b"] = 0.0
+    note = next(n for n in audit(trials, selected="b", n_boot=1000).notes if n.startswith("Take"))
+    assert "standard deviation on the 150 active periods it takes" in note
     payload = json.loads(json.dumps(report.to_dict(), allow_nan=False))
     assert ProfitConcentration(**payload["profit_concentration"]) == expected
 

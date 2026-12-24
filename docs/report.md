@@ -70,9 +70,9 @@ For the selected trial $s$ with per-period returns $r_{1,s}, \dots, r_{T,s}$:
    [sharpe.md](sharpe.md#comparing-two-strategies). For a constant benchmark or
    fewer than 5 periods it is `None`, and a note says why.
 8. **Profit concentration**: how many of its best periods hold the whole profit of
-   the selected trial, next to the number for normally distributed returns, as
-   `profit_concentration`. It is a description and not a test; see
-   [concentration.md](concentration.md).
+   the selected trial, next to the number for normally distributed returns on as
+   many active periods, as `profit_concentration`. It is a description and not a
+   test; see [concentration.md](concentration.md).
 
 ## Output formats
 
