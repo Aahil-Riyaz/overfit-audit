@@ -1,16 +1,16 @@
 # overfit-audit roadmap
 
-Version `0.7.0` (the current release) covers the deflated Sharpe ratio and related Sharpe statistics, effective trial counts,
+Version `0.8.0` (the current release) covers the deflated Sharpe ratio and related Sharpe statistics, effective trial counts,
 probability of backtest overfitting (CSCV), White's Reality Check, Hansen's SPA, Romano-Wolf StepM,
 purged walk-forward and combinatorial purged cross-validation, look-ahead checks, null models and a
 same-shape random-trade null, a one-call `audit()` report, a command line for CSV files with a pass or fail result for CI,
-adapters for backtesting.py and vectorbt, a comparison of two Sharpe ratios, the break-even transaction cost, an experimental
+adapters for backtesting.py and vectorbt, a comparison of two Sharpe ratios, the break-even transaction cost, profit concentration, an experimental
 Freqtrade reader and a Claude Code plugin.
 
 <!-- status:start -->
 ## Current status
 
-Last reviewed: 2026-12-23. This section lists the open issues and pull requests on that date, so you can see what is known, what is being worked on and where help is welcome. The issue tracker is always more current: [open issues](https://github.com/javadzareei/overfit-audit/issues), [good first issues](https://github.com/javadzareei/overfit-audit/issues?q=is%3Aopen+is%3Aissue+label%3A%22good+first+issue%22), [help wanted](https://github.com/javadzareei/overfit-audit/issues?q=is%3Aopen+is%3Aissue+label%3A%22help+wanted%22).
+Last reviewed: 2026-12-24. This section lists the open issues and pull requests on that date, so you can see what is known, what is being worked on and where help is welcome. The issue tracker is always more current: [open issues](https://github.com/javadzareei/overfit-audit/issues), [good first issues](https://github.com/javadzareei/overfit-audit/issues?q=is%3Aopen+is%3Aissue+label%3A%22good+first+issue%22), [help wanted](https://github.com/javadzareei/overfit-audit/issues?q=is%3Aopen+is%3Aissue+label%3A%22help+wanted%22).
 
 ### In progress
 
@@ -21,6 +21,7 @@ Pull requests under review or being revised:
 - [#72](https://github.com/javadzareei/overfit-audit/pull/72) Refuse subset sr_variance in audit() for larger searches
 - [#100](https://github.com/javadzareei/overfit-audit/pull/100) Add optional Newey-West standard errors for PSR, DSR and MinTRL
 - [#133](https://github.com/javadzareei/overfit-audit/pull/133) Test the adapters against the real libraries every week
+- [#139](https://github.com/javadzareei/overfit-audit/pull/139) Build the docs/ pages into a documentation site in CI
 
 ### Good first issues
 
@@ -43,17 +44,16 @@ Larger tasks where outside help is especially welcome.
 - [#41](https://github.com/javadzareei/overfit-audit/issues/41) Hansen's model confidence set
 - [#43](https://github.com/javadzareei/overfit-audit/issues/43) Harvey-Liu-Zhu haircut Sharpe ratio
 - [#44](https://github.com/javadzareei/overfit-audit/issues/44) Break-even transaction cost
-- [#45](https://github.com/javadzareei/overfit-audit/issues/45) Profit concentration measure
-- [#46](https://github.com/javadzareei/overfit-audit/issues/46) Hosted documentation with rendered math (documentation)
+- [#46](https://github.com/javadzareei/overfit-audit/issues/46) Hosted documentation with rendered math (documentation) - pull request #139 open
 - [#130](https://github.com/javadzareei/overfit-audit/issues/130) Test the adapters against the real backtesting.py and vectorbt every week - pull request #133 open
 
 ### Other planned improvements
 
 Accepted ideas and maintenance work that is not scheduled yet.
 
-- [#23](https://github.com/javadzareei/overfit-audit/issues/23) effective_n treats a strategy and its mirror image as one trial
 - [#38](https://github.com/javadzareei/overfit-audit/issues/38) Freqtrade fixtures come from a develop build, and load_hyperopt does not check the format version
 - [#115](https://github.com/javadzareei/overfit-audit/issues/115) Proposal: a first useful answer in five minutes, from a CSV file
+- [#145](https://github.com/javadzareei/overfit-audit/issues/145) audit(): warn earlier, or use the resampled standard deviations, for SPA and StepM
 
 <!-- status:end -->
 

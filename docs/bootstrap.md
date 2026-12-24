@@ -152,6 +152,8 @@ trials and the given benchmark.
 
 ## Studentize every resample
 
+> New in 0.8.0. If your version is older, update it with `pip install --upgrade overfit-audit`.
+
 `spa(returns, studentize="resample")` and `stepm(returns, studentize="resample")` divide each
 resampled mean by the standard deviation $\hat\omega_k^*$ of the same resample instead of the
 $\hat\omega_k$ of the original data. It comes from the same formula and block length. Romano and

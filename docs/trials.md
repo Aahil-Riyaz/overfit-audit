@@ -92,7 +92,7 @@ is the value that the deflated Sharpe ratio would expect from it.
 | 5 rules with correlation 0.9, long and short | 1.14 | 1.2 → 0.15 | 2.4 → 0.68 |
 | 1 rule, long and short (2 trials) | 0.80 | 1 → 0 | 2 → 0.56 |
 
-Use `signed=True` when the search holds long and short versions. Both counts
+Use `signed=True` (new in 0.8.0) when the search holds long and short versions. Both counts
 stay below the truth for related rules, so neither replaces the raw trial count.
 The report of `audit()` uses the default for its secondary, effective-N line.
 
