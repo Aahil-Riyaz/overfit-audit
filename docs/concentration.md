@@ -67,8 +67,8 @@ a rule that was found afterwards?
 
 A strategy that is often out of the market makes its profit on fewer days, also when nothing is wrong. The comparison
 therefore leaves out every period with a return of exactly 0. With normal returns on 100 of 1000 days and the same Sharpe
-ratio of 1 a year, both numbers are 11 and not 27. If your backtest books interest on days without a position, take the
-interest off first.
+ratio of 1 a year, both numbers are 11 and not 27. If your backtest books interest on days without a position, or you
+took a risk-free rate off every day, those days are not 0: pass the returns without either.
 
 ## Limits
 
