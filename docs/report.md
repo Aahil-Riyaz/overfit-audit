@@ -38,7 +38,8 @@ and returns a frozen `AuditReport`.
 - `studentize`: `"sample"` (the default) or `"resample"`, passed to `spa` and
   `stepm`. `"resample"` makes both tests more careful in short histories, at
   about twice their run time; see [bootstrap.md](bootstrap.md#studentize-every-resample).
-  The report, its table and `to_dict()["studentize"]` say which was used. The
+  The report, its table, `explain()` and `to_dict()["studentize"]` say which
+  was used. The
   default keeps the numbers of earlier versions.
 
   ```python
@@ -159,7 +160,7 @@ same result.
   unreliable and sets `small_sample_warning` (also in `to_dict()`). It does not
   refuse the input or change any p-value. From 30 up to 120 periods
   (`overfit_audit.report.CAREFUL_BOOTSTRAP_T`) with the default `studentize`,
-  the notes end with one sentence instead that names `studentize="resample"`,
+  the notes and `explain()` end with one sentence instead that names `studentize="resample"`,
   because SPA and StepM still find skill too often there. From 30 periods on, luck passed the
   DSR, SPA and PBO together in fewer than 8 of 100 searches in every case we
   measured. The highest rates came from similar trials with autocorrelated

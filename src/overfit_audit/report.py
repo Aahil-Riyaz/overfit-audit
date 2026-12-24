@@ -80,10 +80,11 @@ CAREFUL_BOOTSTRAP_T: int = 120
 """Number of return periods below which ``audit`` points to ``studentize="resample"``.
 
 From ``SMALL_SAMPLE_T`` up to this length, SPA and StepM with the default
-``studentize="sample"`` still find skill in searches without any far more often
-than the nominal 5% (about 11% for SPA at T = 60 with independent returns, and
-27% with autocorrelated ones, in ``docs/false-alarms.md``). There the report
-adds one sentence that names the option; it never changes a p-value.
+``studentize="sample"`` still find skill in searches without any more often than
+the nominal 5%. In ``docs/false-alarms.md``, SPA at T = 60 did so in about 11%
+of searches over 50 independent variants and 27% over 50 autocorrelated ones;
+with 5 variants the rates were 7.6% and 15.2%. There the report, its notes and
+``explain()`` add one sentence that names the option; it never changes a p-value.
 """
 
 _Studentize: TypeAlias = Literal["sample", "resample"]

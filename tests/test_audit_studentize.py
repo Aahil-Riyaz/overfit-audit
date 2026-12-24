@@ -106,7 +106,14 @@ def test_between_30_and_120_periods_one_sentence_is_the_only_change() -> None:
     assert sentence.count(". ") == 0 and sentence.endswith(".")
     assert report.notes == [*before["notes"], sentence]
     assert report.to_markdown() == before["markdown"] + f"\n- {sentence}"
-    assert report.explain() == before["explain"]
+    # The plain text gets the same sentence once, as the last item under "What the results mean".
+    explained = report.explain()
+    assert explained.replace("\n  ", " ").count(sentence) == 1
+    head, tail = before["explain"].split("\n\nWhat this does not tell you")
+    wrapped = explained.split("\n\nWhat this does not tell you")
+    assert wrapped[1] == tail
+    assert wrapped[0].startswith(head + "\n- With 60 periods (fewer than 120)")
+    assert wrapped[0][len(head) + 1 :].replace("\n  ", " ") == f"- {sentence}"
     assert close(report.to_dict()["spa"], before["spa"])
     assert close(report.to_dict()["stepm"], before["stepm"])
 
@@ -127,6 +134,9 @@ def test_the_sentence_appears_from_30_up_to_119_periods(n_obs: int, said: bool) 
         trials(n_obs, 3), n_boot=N_BOOT, seed=SEED, pbo_blocks=4, studentize="resample"
     )
     assert not any(SENTENCE_START in note for note in resample.notes)
+    default = audit(trials(n_obs, 3), n_boot=N_BOOT, seed=SEED, pbo_blocks=4)
+    assert (SENTENCE_START in default.explain().replace("\n  ", " ")) is said
+    assert SENTENCE_START not in resample.explain().replace("\n  ", " ")
 
 
 def test_the_report_and_its_json_say_which_was_used() -> None:
@@ -138,6 +148,9 @@ def test_the_report_and_its_json_say_which_was_used() -> None:
     assert "stat = " in markdown and "; studentized in each resample |" in markdown
     assert "| StepM survivors |" in markdown
     assert markdown.count("studentized in each resample") == 2
+    explained = report.explain().replace("\n  ", " ")
+    assert 'SPA and StepM used the more careful studentize="resample" here.' in explained
+    assert "studentize" not in audit(trials(200, 5), n_boot=N_BOOT, seed=SEED).explain()
 
 
 @pytest.mark.parametrize("wrong", ["Resample", "", None, 1, "both"])
