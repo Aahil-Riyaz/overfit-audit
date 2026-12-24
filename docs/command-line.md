@@ -104,7 +104,7 @@ The text then shows each check with the usual bar and explains it. The bars are 
 | `--n-trials N` | Variants tried in all, including the ones you threw away. Required when the file has one column |
 | `--sr-variance V` | Variance of the per-row Sharpe ratios of all tries, or `no-skill`. Needed when you tried more than the file holds |
 | `--selected NAME` | Audit this column instead of the one with the highest Sharpe ratio |
-| `--values returns\|equity` | What the numbers are |
+| `--values returns` or `--values equity` | What the numbers are |
 | `--index-col NAME` | Name of the date column, if it is not the first one |
 | `--drop-flat` | Leave out columns that never change, such as variants that never traded |
 | `--periods-per-year P` | Also show Sharpe ratios per year: 252 for trading days, 365 for crypto days, 12 for months |
