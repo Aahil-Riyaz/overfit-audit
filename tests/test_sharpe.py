@@ -144,6 +144,10 @@ def test_deflated_sharpe_ratio_from_returns() -> None:
     assert float(a) == a.probability
     m = S.moments(r)
     assert a.sharpe == pytest.approx(m.sharpe)
+    assert a.n_obs == len(r)
+    assert a.skew == pytest.approx(stats.skew(r))
+    assert a.kurtosis == pytest.approx(stats.kurtosis(r, fisher=False))
+    assert a.method == "exact"
     assert a.probability == pytest.approx(
         S.dsr_from_stats(m.sharpe, m.n_obs, 200, a.sr_variance, m.skew, m.kurtosis)
     )

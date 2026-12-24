@@ -196,6 +196,7 @@ def test_stepm_critical_values_follow_step_order(monkeypatch: pytest.MonkeyPatch
 
     assert result.superior_trials == ["first", "second"]
     assert result.critical_values == [5.0, 3.0, 2.0]
+    assert result.statistics == [6.0, 4.0, 1.0]
 
 
 BootstrapTest = Callable[..., RealityCheckResult | SPAResult | StepMResult]
