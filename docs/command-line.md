@@ -169,6 +169,8 @@ Nothing without saying so. It accepts these differences and names them above the
 newest date, percent signs, one empty first row (as `pct_change()` leaves it) and account values with
 `--values equity`. It also reads files with semicolons or tabs, and decimal commas in them. It refuses gaps, text,
 repeated dates, rows out of order, a missing first line and columns that never change, and says what to fix.
+For a text error in a strategy column, the message shows the first value that cannot be read as a number,
+if there is one.
 
 A date such as `03/04/2024` can mean two days. The command takes the reading that puts your rows in order. Dates
 that start with the year, such as `2024-04-03`, have only one reading.
