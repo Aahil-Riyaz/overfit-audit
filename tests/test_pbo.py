@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from overfit_audit.pbo import cscv
+from overfit_audit.pbo import _purged_sample, cscv
 
 
 def _mean(sample: np.ndarray) -> np.ndarray:
@@ -196,3 +196,23 @@ def test_purge_trims_only_boundaries_between_halves() -> None:
 def test_invalid_or_excessive_purge(purge: int) -> None:
     with pytest.raises(ValueError, match="purge"):
         cscv(np.arange(32).reshape(16, 2), 4, purge=purge)
+
+
+@pytest.mark.parametrize("group", [[0, 1, 2], [0, 2, 4], [0, 1, 4], [1, 2, 5]])
+@pytest.mark.parametrize("purge", [1, 2])
+def test_purged_halves_keep_only_rows_clear_of_the_other_half(group: list[int], purge: int) -> None:
+    blocks = np.arange(30).reshape(6, 5, 1)
+    selected = set(group)
+    for half in (selected, set(range(6)) - selected):
+        # Compare each row with every original row in the opposite half.
+        other = [row for row in range(30) if row // 5 not in half]
+        expected = [row for row in range(30) if all(abs(row - j) > purge for j in other)]
+        actual = _purged_sample(blocks, np.array(sorted(half)), purge)
+        np.testing.assert_array_equal(actual[:, 0], expected)
+
+
+def test_cscv_break_even_is_not_an_out_of_sample_loss() -> None:
+    # The first trial always wins. Its six held-out pair sums are 1, 1, 0, 0, -1, -1.
+    returns = np.array([[1, -3], [0, -2], [0, -2], [-1, -3]], dtype=float)
+    result = cscv(returns, n_blocks=4, metric=_mean)
+    assert result.prob_oos_loss == 2 / 6
