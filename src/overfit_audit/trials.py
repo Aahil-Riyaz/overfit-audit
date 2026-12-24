@@ -99,6 +99,7 @@ def effective_n(
     method: Literal["eigen", "clusters"] = "eigen",
     threshold: float = 0.5,
     bias_correction: bool = True,
+    signed: bool = False,
 ) -> EffectiveTrials:
     """Estimate the effective number of trials from return correlations.
 
@@ -116,6 +117,10 @@ def effective_n(
         Remove the small-sample noise from the squared correlations before
         computing the participation ratio. Used by "eigen". Set to False for
         the uncorrected estimate of earlier versions.
+    signed : bool, default False
+        Count only positive correlation as redundancy, so that a strategy and
+        its mirror image are two trials instead of one. Used by "eigen";
+        "clusters" always works this way.
 
     Returns
     -------
@@ -150,6 +155,15 @@ def effective_n(
     T = N = 250 and at T = 250, N = 1000. Needs at least three periods;
     with two it falls back to the uncorrected estimate.
 
+    The squares make strong negative correlation look redundant: a long and a
+    short version of the same rule count as one trial. For the best result of
+    a search they are two chances, since one of them gains whenever the other
+    loses. With ``signed=True`` pairs with a correlation of zero or less add
+    nothing to ``sum(lambda**2) = sum(R**2)``. The bias correction still
+    removes the noise on average, because half of the independent pairs drop
+    out and the adjusted squares of the other half average zero. Without
+    negative correlations both counts estimate the same number.
+
     Use the raw trial count by default for deflation and treat this estimated
     count as a secondary diagnostic.
 
@@ -171,6 +185,8 @@ def effective_n(
         raise ValueError("threshold must be a correlation in [-1, 1]")
     if not isinstance(bias_correction, (bool, np.bool_)):
         raise ValueError(f"bias_correction must be a bool, got {bias_correction!r}")
+    if not isinstance(signed, (bool, np.bool_)):
+        raise ValueError(f"signed must be a bool, got {signed!r}")
 
     values = _scaled_returns(returns)
     n_trials = values.shape[1]
@@ -195,6 +211,8 @@ def effective_n(
         if bias_correction and n_obs > 2:
             squared = ((n_obs - 1) * squared - 1.0) / (n_obs - 2)
             np.fill_diagonal(squared, 1.0)
+        if signed:
+            squared[correlation <= 0.0] = 0.0
         n_eff = n_trials**2 / max(float(np.sum(squared)), float(n_trials))
         return EffectiveTrials(float(np.clip(n_eff, 1.0, n_trials)), n_trials, method, None)
 

@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from overfit_audit.sharpe import sharpe_ratio
+from overfit_audit.sharpe import expected_max_standard_normal, sharpe_ratio
 from overfit_audit.trials import EffectiveTrials, benjamini_hochberg, effective_n, trial_sharpes
 
 
@@ -90,6 +90,73 @@ def test_eigen_bias_correction_keeps_a_common_factor() -> None:
     rng = np.random.default_rng(13)
     returns = rng.normal(size=(5_000, 1)) + rng.normal(size=(5_000, 30))
     assert effective_n(returns).n_eff == pytest.approx(900 / (30 + 30 * 29 / 4), rel=0.05)
+
+
+def test_default_counts_a_strategy_and_its_mirror_image_as_one_trial() -> None:
+    # Orthogonal x and y, so R is [[1, -1, 0], [-1, 1, 0], [0, 0, 1]] and N**2 / sum(R**2) = 9/5.
+    x = np.array([1.0, 1.0, -1.0, -1.0])
+    y = np.array([1.0, -1.0, 1.0, -1.0])
+    returns = np.column_stack([x, -x, y])
+    assert effective_n(returns, bias_correction=False).n_eff == pytest.approx(9 / 5)
+    assert effective_n(returns, bias_correction=False, signed=True).n_eff == pytest.approx(3.0)
+    assert effective_n(returns[:, :2]).n_eff == 1.0
+    assert effective_n(returns[:, :2], signed=True).n_eff == 2.0
+    # A slightly negative correlation is no redundancy either.
+    mild = np.column_stack([x, -0.1 * x + np.sqrt(0.99) * y])
+    assert effective_n(mild, bias_correction=False).n_eff == pytest.approx(2 / 1.01)
+    assert effective_n(mild, bias_correction=False, signed=True).n_eff == pytest.approx(2.0)
+
+
+def test_signed_count_keeps_positive_correlation_as_redundancy() -> None:
+    rng = np.random.default_rng(14)
+    common = rng.normal(size=(5_000, 1)) + rng.normal(size=(5_000, 15))
+    assert effective_n(common, signed=True).n_eff == effective_n(common).n_eff
+    assert effective_n(np.repeat(common[:, :1], 4, axis=1), signed=True).n_eff == 1.0
+    # Long and short versions of the family: twice the count of one side, not the same count.
+    both = effective_n(np.hstack([common, -common]), signed=True).n_eff
+    assert both == pytest.approx(2 * effective_n(common).n_eff)
+    assert effective_n(np.hstack([common, -common])).n_eff == pytest.approx(
+        effective_n(common).n_eff
+    )
+
+
+@pytest.mark.parametrize(("n_obs", "n_trials"), [(250, 250), (250, 1000), (60, 20)])
+def test_signed_count_recovers_independent_trials_in_short_samples(
+    n_obs: int, n_trials: int
+) -> None:
+    returns = np.random.default_rng(n_obs + n_trials).normal(size=(n_obs, n_trials))
+    assert effective_n(returns, signed=True).n_eff == pytest.approx(n_trials, rel=0.03)
+
+
+def test_signed_count_gives_the_expected_best_of_long_and_short_rules() -> None:
+    # Five independent rules without skill, each tried long and short: the best is max(abs(z)).
+    rng = np.random.default_rng(15)
+    expected_best = np.abs(rng.normal(size=(100_000, 5))).max(axis=1).mean()
+    rules = rng.normal(size=(5_000, 5))
+    returns = np.hstack([rules, -rules])
+    signed = expected_max_standard_normal(effective_n(returns, signed=True).n_eff)
+    default = expected_max_standard_normal(effective_n(returns).n_eff)
+    assert signed == pytest.approx(expected_best, rel=0.03)
+    assert default < 0.8 * expected_best
+
+
+@pytest.mark.parametrize("method", ["eigen", "clusters"])
+@pytest.mark.parametrize("sign", [1, -1])
+def test_signed_eigen_and_clusters_agree_on_a_flipped_copy(
+    method: Literal["eigen", "clusters"], sign: int
+) -> None:
+    rng = np.random.default_rng(16)
+    returns = rng.normal(size=(500, 1)) + 0.1 * rng.normal(size=(500, 2))
+    returns[:, 1] *= sign
+    expected = 1.0 if sign == 1 else 2.0
+    assert effective_n(returns, method=method, signed=True).n_eff == pytest.approx(
+        expected, abs=0.05
+    )
+
+
+def test_signed_must_be_a_bool() -> None:
+    with pytest.raises(ValueError, match="signed must be a bool"):
+        effective_n(np.random.default_rng(0).normal(size=(10, 3)), signed="yes")  # type: ignore[arg-type]
 
 
 def test_bias_correction_must_be_a_bool() -> None:
