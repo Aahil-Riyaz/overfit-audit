@@ -30,8 +30,13 @@ from markdown.util import AtomicString
 # is read as math, not as code.
 MATH_PRIORITY = 195
 # Not after a backtick or backslash, so code spans such as `$` or `$` and an
-# escaped \$ stay as they are.
-MATH_PATTERN = r"(?<![`\\])\$`(?P<math>[^`\n]+?)`\$(?!`)"
+# escaped \$ stay as they are. The first alternative takes a code span of two
+# or more backticks, such as `` $`x`$ ``, whole, so a formula inside it stays
+# text: this pattern runs before the one for code spans.
+MATH_PATTERN = (
+    r"(?P<code>(?<!`)(?P<ticks>`{2,})(?!`).+?(?<!`)(?P=ticks)(?!`))"
+    r"|(?<![`\\])\$`(?P<math>[^`\n]+?)`\$(?!`)"
+)
 
 # After whitespace normalisation (30), before fenced blocks are taken out (25).
 LIST_PRIORITY = 28
@@ -48,6 +53,14 @@ def _closes(text: str, fence: str) -> bool:
 
 class _GitHubInlineMath(InlineProcessor):
     def handleMatch(self, m, data):  # type: ignore[override]
+        if m.group("code") is not None:
+            # Let the code span processor build the code span, as it would
+            # without this extension.
+            code = self.md.inlinePatterns["backtick"]
+            found = code.compiled_re.match(data, m.start("code"))
+            if found is None:
+                return None, None, None
+            return code.handleMatch(found, data)
         span = etree.Element("span", {"class": "arithmatex"})
         span.text = AtomicString("\\(" + m.group("math") + "\\)")
         return span, m.start(0), m.end(0)
@@ -81,6 +94,20 @@ class _ListIndent(Preprocessor):
                 out.append(" " * max(0, indent + fence_shift) + text)
                 if _closes(text, fence):
                     fence = None
+                previous_blank = False
+                continue
+
+            block_start = stack[-1][1] if stack else 0
+            if indent >= block_start + INDENT:
+                # An indented code block (or a lazy line indented that far):
+                # never a list item or a fence. Inside an item it moves with
+                # the item's content.
+                if stack:
+                    new_indent = INDENT * len(stack) + indent - stack[-1][1]
+                    later_block = later_block or previous_blank
+                else:
+                    new_indent = indent
+                out.append(" " * new_indent + text)
                 previous_blank = False
                 continue
 

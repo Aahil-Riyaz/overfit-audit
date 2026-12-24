@@ -64,7 +64,9 @@ def check(site: Path, docs: Path, base: str = "/") -> list[str]:
 
     for page in sorted(site.rglob("*.html")):
         html = page.read_text(encoding="utf-8")
-        if re.search(r"\$<code>", html):
+        # $`x`$ that no extension read comes out as $<code>x</code>$; a lone
+        # \$ before a code span, as in \$`HOME`, is fine.
+        if re.search(r"\$<code>[^<]*</code>\$", html):
             problems.append(f"{page.relative_to(site)}: unrendered inline math $`...`$")
         parser = _Links()
         parser.feed(html)

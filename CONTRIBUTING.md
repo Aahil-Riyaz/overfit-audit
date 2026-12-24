@@ -47,7 +47,8 @@ with `@pytest.mark.slow`.
 ### Documentation site
 
 The pages in `docs/` also build into a documentation site. To see a change to
-them the way the site shows it:
+them the way the site shows it (the site tools need Python 3.11 or newer; the
+Docs workflow uses 3.13):
 
 ```bash
 pip install -r .github/requirements-docs.txt
